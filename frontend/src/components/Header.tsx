@@ -21,7 +21,7 @@ function Brand({ href }: { href: string }) {
   return (
     <Link href={href} className="flex items-center gap-2.5">
       <span className="brand-emblem" aria-hidden />
-      <span className="whitespace-nowrap font-serif text-[17px] font-medium text-ink-950">Pilot Review</span>
+      <span className="whitespace-nowrap font-serif text-[17px] font-medium text-ink-950">Aolia</span>
     </Link>
   );
 }

@@ -2,12 +2,17 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import AnchorRevealBanner from "@/components/AnchorRevealBanner";
 import CriterionDecisionCard from "@/components/CriterionDecisionCard";
+import { Container, NextNav, PageHead } from "@/components/Flow";
 import SentenceViewer from "@/components/SentenceViewer";
-import { DeltaStrip, PageHead } from "@/components/Flow";
-import { ErrorBox, LevelBadge, Loading, StatusChip } from "@/components/ui";
-import { api, ApiError, type AnchorReveal, type Policy, type ProposalDetail, type Queue, type SubJudgment } from "@/lib/api";
+import { ErrorBox, Loading } from "@/components/ui";
+import { api, ApiError, type AnchorReveal, type Policy, type ProposalDetail, type Queue, type QueueBucket, type SubJudgment } from "@/lib/api";
+
+const TABS: { key: QueueBucket; label: string }[] = [
+  { key: "ai_flagged", label: "AI-Flagged Deep Review" },
+  { key: "human_only", label: "Human-Only Modality (C3)" },
+  { key: "ordinary", label: "Ordinary Queue" },
+];
 
 function useActiveSeconds(key: string | null): number {
   const [secs, setSecs] = useState(0);
@@ -25,21 +30,27 @@ function ReviewWorkbench() {
   const router = useRouter();
   const params = useSearchParams();
   const policy = (["A", "B", "C"].includes(params.get("policy") ?? "") ? params.get("policy") : "B") as Policy;
-  const fromFalseClear = params.get("from") === "false-clear";
+  const from = params.get("from");
+  const fromFalseClear = from === "false_clear" || from === "false-clear";
   const [queue, setQueue] = useState<Queue | null>(null);
+  const [tab, setTab] = useState<QueueBucket>("ai_flagged");
   const [selectedId, setSelectedId] = useState<string | null>(params.get("proposal"));
   const [detail, setDetail] = useState<ProposalDetail | null>(null);
   const [sub, setSub] = useState<SubJudgment | null>(null);
   const [revealed, setRevealed] = useState(fromFalseClear);
   const [reveal, setReveal] = useState<AnchorReveal | null>(null);
-  const [filter, setFilter] = useState<"ALL" | "DEEP_REVIEW" | "ORDINARY" | "UNDECIDED">("ALL");
   const [error, setError] = useState<string | null>(null);
   const activeSeconds = useActiveSeconds(selectedId);
 
   const loadQueue = useCallback(() => {
     api.queue(policy).then((q) => {
       setQueue(q);
-      setSelectedId((cur) => cur ?? q.items.find((i) => i.decidable)?.proposal_id ?? null);
+      setSelectedId((cur) => {
+        const id = cur ?? q.items.find((i) => i.queue_bucket === "ai_flagged")?.proposal_id ?? q.items[0]?.proposal_id ?? null;
+        const b = q.items.find((i) => i.proposal_id === id)?.queue_bucket;
+        if (b) setTab(b);
+        return id;
+      });
     }).catch((e: unknown) => setError(e instanceof ApiError ? e.message : String(e)));
   }, [policy]);
 
@@ -53,22 +64,19 @@ function ReviewWorkbench() {
       setReveal(d.anchor_reveal);
       if (d.decision) setRevealed(true);
       if (fromFalseClear && selectedId === params.get("proposal")) {
-        const firstWeak = d.entailment.find((e) => e.result !== "YES");
-        const sj = d.scorer.sub_judgments.find((s) => s.sub_criterion_id === firstWeak?.sub_criterion_id);
+        const weak = d.entailment.find((e) => e.result !== "YES");
+        const sj = d.scorer.sub_judgments.find((s) => s.sub_criterion_id === weak?.sub_criterion_id);
         if (sj) setSub(sj);
       }
     }).catch((e: unknown) => setError(e instanceof ApiError ? e.message : String(e)));
   }, [selectedId, policy, fromFalseClear, params]);
 
   function select(id: string) {
-    setSelectedId(id);
-    setRevealed(false);
-    setReveal(null);
+    setSelectedId(id); setRevealed(false); setReveal(null);
     router.replace(`/review?proposal=${encodeURIComponent(id)}&policy=${policy}`, { scroll: false });
   }
 
-  const items = useMemo(() => (queue?.items ?? []).filter((i) =>
-    filter === "ALL" ? true : filter === "UNDECIDED" ? !i.decision && i.decidable : i.lane === filter), [queue, filter]);
+  const items = useMemo(() => (queue?.items ?? []).filter((i) => i.queue_bucket === tab), [queue, tab]);
 
   if (error) return <ErrorBox error={error} />;
   if (!queue) return <Loading label="Loading review queue…" />;
@@ -76,79 +84,72 @@ function ReviewWorkbench() {
   const injectionIds = detail?.injection.matches.map((m) => m.sentence_id) ?? [];
   const highlight = revealed && sub ? sub.cited_sentence_ids : [];
   const examined = revealed && sub && sub.verdict === "NOT_OBSERVED" ? sub.sections_examined : null;
-  const isLinkedFalseClear = fromFalseClear && selectedId === params.get("proposal");
-
-  const decided = queue.items.filter((i) => i.decision);
-  const overrides = decided.filter((i) => i.decision?.decision_type === "OVERRIDDEN").length;
-  const decidable = queue.items.filter((i) => i.decidable).length;
+  const linkedFalseClear = fromFalseClear && selectedId === params.get("proposal");
 
   return (
-    <div className="space-y-6">
-      <PageHead title="Check the AI grades" sub="Open a memo, read the cited sentences, then accept or correct the grade."
-        done="A policy chose which memos need a closer look."
-        now="The professor accepts or corrects each grade, with a reason." />
-      <DeltaStrip caption="This session" items={[
-        { label: "Decided", to: `${decided.length}/${decidable}`, dir: decided.length ? "up" : "flat", tone: "good" },
-        { label: "Corrected by faculty", to: String(overrides), dir: overrides ? "up" : "flat", tone: "good" },
-        { label: "Needs faculty", to: String(queue.counts.deep_review), tone: "neutral" },
-      ]} />
-      <div className="card">
-        <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 px-4 py-2.5">
-          <span className="eyebrow" title={queue.notice}>Queue · Policy {policy}</span>
-          <div className="ml-auto flex gap-1 text-xs">
-            {(["ALL", "DEEP_REVIEW", "ORDINARY", "UNDECIDED"] as const).map((f) => (
-              <button key={f} type="button" onClick={() => setFilter(f)}
-                className={`rounded-sm px-2 py-1 ${filter === f ? "bg-indigo-800 text-slate-50" : "text-slate-500 hover:text-slate-900"}`}>{f.replace("_", " ").toLowerCase()}</button>
-            ))}
-            <select aria-label="Policy" className="ml-2 rounded border border-slate-300 px-1.5 text-xs" value={policy}
+    <Container>
+      <PageHead eyebrow="02 · Faculty Review" title="Confirm or correct, one decision at a time"
+        sub="The AI proposes; faculty decide. Open an item, read the cited sentences, and record a reasoned decision."
+        action={
+          <label className="flex items-center gap-2 text-[13px] text-sumi-600">Policy
+            <select aria-label="Policy" className="border border-sumi-300 bg-washi-50 px-2 py-1 text-[13px]" value={policy}
               onChange={(e) => router.replace(`/review?policy=${e.target.value}${selectedId ? `&proposal=${selectedId}` : ""}`)}>
-              {(["A", "B", "C"] as const).map((p) => <option key={p} value={p}>Policy {p}</option>)}
+              {(["A", "B", "C"] as const).map((p) => <option key={p} value={p}>{p}</option>)}
             </select>
-          </div>
-        </div>
-        <div className="flex gap-2 overflow-x-auto px-4 py-3">
-          {items.map((i) => (
-            <button key={i.proposal_id} type="button" onClick={() => select(i.proposal_id)}
-              className={`min-w-[140px] shrink-0 rounded-sm border px-2.5 py-2 text-left ${i.proposal_id === selectedId ? "border-indigo-700 bg-indigo-50" : "border-slate-200 hover:border-slate-300"} ${i.lane === "DEEP_REVIEW" ? "bg-white" : "bg-slate-50"}`}>
-              <div className="flex items-center justify-between gap-1">
-                <span className="font-mono text-xs font-semibold">{i.anon_code} · {i.criterion_id}</span>
-                {i.decision ? <span className="text-[10px] font-semibold text-emerald-700">✓ {i.decision.decision_type === "OVERRIDDEN" ? "OVR" : "CNF"}</span> : null}
-              </div>
-              <div className="mt-1"><StatusChip status={i.lane === "DEEP_REVIEW" ? i.queue_status : "ORDINARY"} /></div>
-              {i.is_calibration_anchor ? <div className="mt-1 text-[10px] text-amber-700">calibration anchor</div> : null}
+          </label>
+        } />
+
+      <div>
+        <div role="tablist" aria-label="Queue buckets" className="flex gap-6 overflow-x-auto border-b border-sumi-200">
+          {TABS.map((t) => (
+            <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)}
+              className={`relative whitespace-nowrap pb-3 text-[13px] transition-colors ${tab === t.key ? "font-medium text-sumi-950" : "text-sumi-600 hover:text-sumi-950"}`}>
+              {t.label} <span className="tabular font-mono text-[12px] text-sumi-400">({queue.bucket_counts[t.key]})</span>
+              {tab === t.key ? <span className="absolute -bottom-px left-0 right-0 h-[2px] bg-sumi-950" aria-hidden /> : null}
             </button>
           ))}
         </div>
+        <div className="flex gap-2 overflow-x-auto py-4">
+          {items.map((i) => {
+            const d = i.decision;
+            const dot = d ? (d.decision_type === "OVERRIDDEN" ? "bg-kincha-700" : "bg-matcha-700") : "border border-sumi-400";
+            return (
+              <button key={i.proposal_id} type="button" onClick={() => select(i.proposal_id)} aria-current={i.proposal_id === selectedId}
+                className={`flex shrink-0 items-center gap-2 border px-3 py-2 font-mono text-[12px] transition-colors ${i.proposal_id === selectedId ? "border-sumi-950 bg-washi-50 text-sumi-950" : "border-sumi-200 text-sumi-800 hover:border-sumi-300"}`}>
+                <span className={`h-2 w-2 rounded-full ${dot}`} aria-label={d ? d.decision_type.toLowerCase() : "pending"} />
+                {i.anon_code} · {i.criterion_id}
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-[12px] text-sumi-400">Per committee norming policy, ordinary queues include periodic calibration checks reported only in aggregate.</p>
       </div>
 
-      {isLinkedFalseClear ? (
-        <div className="rounded-sm border-l-2 border-rose-500 bg-rose-50/60 px-4 py-2.5 text-sm text-rose-900">
-          <span className="font-medium">False clear.</span> Both AI models agreed, so Policy {policy} did not flag it — but the human reference disagrees. Check the cited sentences.
-        </div>
+      {linkedFalseClear ? (
+        <p className="border-l-2 border-shu-600 bg-shu-50 px-4 py-3 text-[13px] text-sumi-800">
+          <b className="font-medium text-shu-600">Inflationary false clear.</b> Both AIs agreed, so Policy {policy} did not flag it — the frozen human reference disagrees across the benchmark. The weakest cited sentence is highlighted.
+        </p>
       ) : null}
-      {reveal ? <AnchorRevealBanner reveal={reveal} /> : null}
 
       {!detail ? <Loading label="Loading proposal…" /> : (
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,58fr)_minmax(0,42fr)]">
           <SentenceViewer artifact={detail.artifact} highlightIds={highlight} injectionIds={injectionIds} examinedSections={examined} />
-          <CriterionDecisionCard key={detail.proposal_id} detail={detail} selectedSub={sub?.sub_criterion_id ?? null} onSelectSub={setSub}
-            revealed={revealed} onReveal={() => setRevealed(true)} activeSeconds={activeSeconds}
-            onSubmitted={(r) => {
-              setReveal(r.anchor_reveal);
-              setDetail({ ...detail, decision: r.decision, anchor_reveal: r.anchor_reveal });
-              loadQueue();
-            }} />
+          <div className="lg:sticky lg:top-20 lg:self-start">
+            <CriterionDecisionCard key={detail.proposal_id} detail={detail} selectedSub={sub?.sub_criterion_id ?? null} onSelectSub={setSub}
+              revealed={revealed} setRevealed={setRevealed} activeSeconds={activeSeconds} reveal={reveal}
+              onSubmitted={(r) => {
+                setReveal(r.anchor_reveal);
+                setDetail({ ...detail, decision: r.decision, anchor_reveal: r.anchor_reveal });
+                loadQueue();
+              }} />
+          </div>
         </div>
       )}
-      {detail && detail.eval_tag ? <p className="text-[11px] text-slate-400">Eval fixture tag: {detail.eval_tag} · proposed <LevelBadge level={detail.scorer.computed_level} /></p> : null}
-    </div>
+      <NextNav prev={{ href: `/lab?policy=${policy}`, label: "Policy Lab" }} next={{ href: "/evidence", label: "Evidence Pack" }} />
+    </Container>
   );
 }
 
 export default function ReviewPage() {
-  return (
-    <Suspense fallback={<Loading />}>
-      <ReviewWorkbench />
-    </Suspense>
-  );
+  return <Suspense fallback={<Loading />}><ReviewWorkbench /></Suspense>;
 }

@@ -2,36 +2,21 @@ import type { AgreementBlock, Summary } from "@/lib/api";
 import { LEVEL_SHORT } from "@/lib/api";
 import { Pill, fmt, pct } from "./ui";
 
-function ci(c: { low: number | null; high: number | null }) {
-  return c.low === null || c.high === null ? "CI n/a" : `95% CI [${c.low.toFixed(2)}, ${c.high.toFixed(2)}]`;
-}
+const ci = (c: { low: number | null; high: number | null }) =>
+  c.low === null || c.high === null ? "CI n/a" : `95% CI ${c.low.toFixed(2)} – ${c.high.toFixed(2)}`;
 
-function MetricCard({ block, emphasis }: { block: AgreementBlock; emphasis: "ai" | "human" }) {
+function Block({ block, title }: { block: AgreementBlock; title: string }) {
   return (
-    <div className={`rounded-lg border p-4 ${emphasis === "ai" ? "border-indigo-200 bg-indigo-50/40" : "border-slate-200 bg-slate-50"}`}>
+    <div className="surface p-5">
       <div className="flex items-start justify-between gap-2">
-        <h3 className="text-sm font-semibold">{emphasis === "ai" ? "AI vs. Human Reference" : "Human vs. Human Ceiling"}</h3>
-        <Pill tone={block.provenance_label === "BLIND_PEER_RATERS" ? "emerald" : "amber"}>{block.provenance_label}</Pill>
+        <h3 className="font-serif text-[16px] font-medium">{title}</h3>
+        <Pill tone={block.provenance_label === "BLIND_PEER_RATERS" ? "matcha" : "kincha"}>{block.provenance_label}</Pill>
       </div>
-      <p className="mt-0.5 text-xs text-slate-500">{block.label}</p>
-      <dl className="mt-3 grid grid-cols-3 gap-3">
-        <div>
-          <dt className="text-[11px] uppercase tracking-wide text-slate-500">Ordinal α</dt>
-          <dd className="font-mono text-2xl font-semibold">{fmt(block.krippendorff_alpha_ordinal)}</dd>
-          <dd className="text-[11px] text-slate-500">{ci(block.alpha_ci95)}</dd>
-        </div>
-        <div>
-          <dt className="text-[11px] uppercase tracking-wide text-slate-500">Linear weighted κ</dt>
-          <dd className="font-mono text-2xl font-semibold">{fmt(block.weighted_kappa_linear)}</dd>
-          <dd className="text-[11px] text-slate-500">{ci(block.kappa_ci95)}</dd>
-        </div>
-        <div>
-          <dt className="text-[11px] uppercase tracking-wide text-slate-500">Exact agreement</dt>
-          <dd className="font-mono text-2xl font-semibold">{pct(block.exact_agreement)}</dd>
-          <dd className="text-[11px] text-slate-500">
-            n = {block.n_pairs} pairs{block.abstentions_excluded ? ` (+${block.abstentions_excluded} abstention excluded)` : ""}
-          </dd>
-        </div>
+      <dl className="mt-4 grid grid-cols-3 gap-4">
+        <div><dt className="eyebrow">Ordinal α</dt><dd className="tabular mt-1 font-serif text-2xl text-sumi-950">{fmt(block.krippendorff_alpha_ordinal)}</dd><dd className="text-[11px] text-sumi-400">{ci(block.alpha_ci95)}</dd></div>
+        <div><dt className="eyebrow">Weighted κ</dt><dd className="tabular mt-1 font-serif text-2xl text-sumi-950">{fmt(block.weighted_kappa_linear)}</dd><dd className="text-[11px] text-sumi-400">{ci(block.kappa_ci95)}</dd></div>
+        <div><dt className="eyebrow">Exact</dt><dd className="tabular mt-1 font-serif text-2xl text-sumi-950">{pct(block.exact_agreement)}</dd>
+          <dd className="text-[11px] text-sumi-400">n = {block.n_pairs}{block.abstentions_excluded ? ` (+${block.abstentions_excluded} abstention)` : ""}</dd></div>
       </dl>
     </div>
   );
@@ -39,43 +24,37 @@ function MetricCard({ block, emphasis }: { block: AgreementBlock; emphasis: "ai"
 
 export default function AgreementPanel({ agreement }: { agreement: Summary["agreement"] }) {
   const cm = agreement.confusion_matrix;
-  const isCrossing = (r: string, c: string) => cm.threshold_crossings.some((x) => x.scorer === r && x.reference === c);
+  const crossing = (r: string, c: string) => cm.threshold_crossings.some((x) => x.scorer === r && x.reference === c);
   return (
-    <section className="card" aria-labelledby="agree-h">
-      <h2 id="agree-h" className="card-h">Agreement</h2>
-      <div className="grid gap-4 p-4 lg:grid-cols-[1fr_1fr_auto]">
-        <MetricCard block={agreement.ai_human} emphasis="ai" />
-        <MetricCard block={agreement.human_human} emphasis="human" />
-        <div>
-          <h3 className="mb-1 text-xs font-semibold text-slate-700">Confusion matrix</h3>
-          <p className="mb-2 text-[11px] text-slate-500">Rows: Scorer · Columns: adjudicated reference</p>
-          <table className="border-collapse text-xs">
-            <thead>
-              <tr>
-                <th className="p-1" />
-                {cm.columns.map((c) => <th key={c} className="p-1 text-center font-medium text-slate-500">{LEVEL_SHORT[c]}</th>)}
-              </tr>
+    <section aria-labelledby="agree-h">
+      <h2 id="agree-h" className="font-serif text-xl font-medium">Agreement against the human ceiling</h2>
+      <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_1fr_auto]">
+        <Block block={agreement.ai_human} title="AI vs. Human Reference" />
+        <Block block={agreement.human_human} title="Human vs. Human Ceiling" />
+        <div className="surface p-5">
+          <h3 className="font-serif text-[16px] font-medium">Confusion matrix</h3>
+          <p className="mt-1 text-[11px] text-sumi-400">Rows: AI (code-computed) · Columns: reference</p>
+          <table className="mt-3 text-[12px]">
+            <thead className="border-b border-sumi-200">
+              <tr><th className="p-1.5" />{cm.columns.map((c) => <th key={c} className="p-1.5 text-right font-mono text-[10px] font-normal uppercase text-sumi-400">{LEVEL_SHORT[c]}</th>)}</tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-sumi-200">
               {cm.rows.map((r) => (
                 <tr key={r}>
-                  <th className="p-1 pr-2 text-right font-medium text-slate-500">{LEVEL_SHORT[r]}</th>
+                  <th className="p-1.5 pr-3 text-left font-normal text-sumi-600">{LEVEL_SHORT[r]}</th>
                   {cm.columns.map((c) => {
                     const v = cm.matrix[r]?.[c] ?? 0;
-                    const diag = r === c;
-                    const cross = isCrossing(r, c);
+                    const x = crossing(r, c) && v > 0;
                     return (
-                      <td key={c} className={`h-9 w-14 border border-slate-200 text-center font-mono text-sm ${cross && v ? "bg-rose-100 font-semibold text-rose-800" : diag && v ? "bg-emerald-50 text-emerald-900" : v ? "bg-slate-50" : "text-slate-300"}`}
-                        title={cross ? `Crosses the ${cm.benchmark} benchmark` : undefined}>
-                        {v}
-                      </td>
+                      <td key={c} title={x ? `Crosses the ${LEVEL_SHORT[cm.benchmark]} benchmark` : undefined}
+                        className={`tabular w-14 p-1.5 text-right font-mono ${x ? "bg-shu-50 font-medium text-shu-600" : v ? "text-sumi-950" : "text-sumi-300"}`}>{v}</td>
                     );
                   })}
                 </tr>
               ))}
             </tbody>
           </table>
-          <p className="mt-1 text-[11px] text-rose-700">Shaded rose = crosses the {LEVEL_SHORT[cm.benchmark]} benchmark</p>
+          <p className="mt-2 text-[11px] text-shu-600">Shaded = crosses the {LEVEL_SHORT[cm.benchmark]} benchmark</p>
         </div>
       </div>
     </section>

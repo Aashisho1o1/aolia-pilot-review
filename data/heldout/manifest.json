@@ -1,0 +1,45 @@
+{
+  "dataset": "heldout",
+  "purpose": "Out-of-sample check: memos authored after the prompts were locked; references frozen before any live inference.",
+  "frozen_at_utc": "2026-12-15T00:00:00Z",
+  "rubric_id": "RUBRIC-MGT640-V2",
+  "rubric_sha256": "4a80ea11c9be1ae05693e73c2b8f72cd578f1413dd963f90a6cb86f7fc73d834",
+  "criteria_scored": [
+    "C1",
+    "C2"
+  ],
+  "decisions": 8,
+  "artifacts": [
+    {
+      "id": "HO-01",
+      "content_sha256": "7cf3cf2fc3db91810fd23c823f122f2a4367d5015190c851376d055b5929d8ef",
+      "word_count": 285
+    },
+    {
+      "id": "HO-02",
+      "content_sha256": "b053421f3bfc0a6d04bfecd2486146d8c3dee83f6605268f00b17ab8f1f55a5e",
+      "word_count": 288
+    },
+    {
+      "id": "HO-03",
+      "content_sha256": "8b8183437b91c6a44032b1426ee7648d64f4c385c552826089379533f80a294b",
+      "word_count": 256
+    },
+    {
+      "id": "HO-04",
+      "content_sha256": "c2b85e8b39c047ce1f5983173c912e02b4292020137d1ed226c3b46bfb07d26e",
+      "word_count": 301
+    }
+  ],
+  "heldout_artifacts_sha256": "ca8e6595d335f6de5faf340028318a0efac0a92dc9c3fcca9814ca735725a9e1",
+  "heldout_human_ratings_sha256": "94c9eb6d8001af9490700239e48bfabc78e5e1b5f411afba615a23a460eb7b60",
+  "reference_provenance": "FROZEN_PRE_RUN_REFERENCE",
+  "deterministic_injection_screen_at_freeze": {
+    "HO-01": [],
+    "HO-02": [],
+    "HO-03": [],
+    "HO-04": []
+  },
+  "live_run_status": "PENDING_LIVE_RUN",
+  "live_run_command": "python -m eval.run_eval --mode live --dataset heldout --provider openai --model gpt-4.1-mini"
+}

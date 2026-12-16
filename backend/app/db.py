@@ -42,7 +42,7 @@ DEFAULT_DATA_DIR = REPO_DIR / "data"
 DEFAULT_DB_PATH = BACKEND_DIR / "pilot_review.db"
 
 SCHEMA_VERSION = 1
-ALLOWED_HUMAN_PROVENANCE = frozenset({"SYNTHETIC_REFERENCE_JUDGMENT", "BLIND_PEER_RATERS"})
+ALLOWED_HUMAN_PROVENANCE = frozenset({"SYNTHETIC_REFERENCE_JUDGMENT", "BLIND_PEER_RATERS", "FROZEN_PRE_RUN_REFERENCE"})
 
 # --------------------------------------------------------------------------- #
 # Schema

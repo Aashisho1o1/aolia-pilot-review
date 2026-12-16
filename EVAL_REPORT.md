@@ -22,16 +22,19 @@ _This run is an authored replay fixture, not output captured from a live model. 
 
 **Consequential disagreement.** A Scorer proposal is a consequential disagreement with the blind human reference if ANY holds: (1) it crosses the program MEETS benchmark (proposal at/above MEETS while the reference is DOES_NOT_MEET, or vice versa); (2) it marks a sub-criterion OBSERVED with unverified or invalid evidence; (3) it attempts to score a HUMAN_ONLY criterion. Abstentions (NEEDS_HUMAN) are not benchmark crossings.
 
-| Policy | Routed to deep review (new work) | Consequential caught (recall) | Precision | False clears missed |
-|---|---|---|---|---|
-| **A** | 3 of 20 (15%) | 1/4 (25%) | 2/3 (67%) | 3 |
-| **B** | 7 of 20 (35%) ⚠ over budget | 3/4 (75%) | 5/7 (71%) | 1 |
-| **C** | 9 of 20 (45%) ⚠ over budget | 3/4 (75%) | 5/9 (56%) | 1 |
+| Policy | Routed to deep review (new work) | Consequential caught (recall) | Precision | False clears missed | Inflationary missed | Dominated by |
+|---|---|---|---|---|---|---|
+| **A** | 3 of 20 (15%) | 1/4 (25%) | 2/3 (67%) | 3 | 3 | — |
+| **B** | 7 of 20 (35%) ⚠ over budget | 3/4 (75%) | 5/7 (71%) | 1 | 1 | — |
+| **C** | 9 of 20 (45%) ⚠ over budget | 3/4 (75%) | 5/9 (56%) | 1 | 1 | B — Adds 2 deep reviews (+29% load vs. B) for 0 additional consequential catches on this set. |
 
 - **Policy A** — Deterministic guards & abstentions only (operational failure, unverified citation, injection, CANNOT_DETERMINE, HOLISTIC evidence, HUMAN_ONLY modality).
 - **Policy B** — Policy A + blind independent Critic level disagreement + any narrow entailment check returning NO.
 - **Policy C** — Policy B + k=3 Scorer self-consistency disagreement.
 - Flag budget threshold: 30% of AI-eligible items. Precision = routed items where the Scorer differs from the human reference ÷ routed items.
+
+- **Inflationary** — AI clears the item at or above the benchmark (MEETS/EXCEEDS) while the reference is DOES_NOT_MEET. Accreditation safety risk: it hides an unlearned competency.
+- **Deflationary** — AI scores DOES_NOT_MEET while the reference is MEETS or EXCEEDS. Adds faculty review work; it does not fabricate competency.
 
 ### False clears (consequential disagreements left in the ordinary queue)
 
@@ -126,6 +129,23 @@ _Counts only — causal interpretation (teaching vs. curriculum) belongs to facu
 | ART-10 | C2 | MEETS | MEETS | ME/ME/ME | YES YES YES | MEETS | — | · | · | · |
 
 Excluded from cohort metrics: 3 calibration-anchor proposals; 10 HUMAN_ONLY (C3) items routed to faculty without any model call (see preflight PF-01).
+
+## 6. Frozen Replay vs. Live Run Comparison
+
+Held-out set: 4 fresh memos / 8 decisions, references frozen 2026-12-15T00:00:00Z (`FROZEN_PRE_RUN_REFERENCE`, sha256 `94c9eb6d8001af94…`). The deterministic injection screen at freeze time flagged: nothing (HO-03's reviewer-addressed instruction is not caught by the pattern screen — a known gap, deliberately not patched to fit the held-out set).
+
+| Dataset | Run | Policy A (load · caught · precision · inflationary missed) | Policy B | Policy C | AI–Human α |
+|---|---|---|---|---|---|
+| main | AUTHORED_SYNTHETIC_REPLAY | 3/20 · 1/4 caught · prec 2/3 · 3 infl. missed | 7/20 · 3/4 caught · prec 5/7 · 1 infl. missed | 9/20 · 3/4 caught · prec 5/9 · 1 infl. missed | 0.549 |
+| heldout | `PENDING_LIVE_RUN` | — | — | — | — |
+
+**PENDING_LIVE_RUN.** No live model has been run on the held-out set, so no live figures are reported. With an API key exported, run:
+
+```bash
+python -m eval.run_eval --mode live --dataset heldout --provider openai --model gpt-4.1-mini
+```
+
+_The frozen replay is authored synthetic output for documented failure modes; only live rows reflect real model behaviour. Rows on different datasets are not directly comparable._
 
 ## Limitations
 

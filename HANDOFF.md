@@ -93,7 +93,7 @@ frontend (Next.js 15, React 19, TS strict, Tailwind 3)  ──/api/* rewrite─�
 | `config.py` / `auth.py` / `main.py` | Settings (incl. `PILOT_FAKE_NOW`), auth dependency, `require_cycle_access` (logs ACCESS_DENIED, then 403), app factory + cookie middleware. |
 | `routers/*` | `auth_routes`, `pilot_routes` (summary), `review_routes` (queue, proposal, logged `/reference`, decisions with 409/422 rules), `governance_routes` (ledger, verify, expired-scope test, demo tamper, evidence pack, reset). |
 
-### `backend/tests/` (58 tests)
+### `backend/tests/` (70 tests: 58 original + 12 in `test_heldout_and_directional_metrics.py`)
 - **`test_ledger_tamper`:** triggers block edits, tampering is detected at the exact seq, unsafe payloads are rejected.
 - **`test_metrics`:** α/κ against known values; the bootstrap is deterministic.
 - **`test_routing_and_policies`:** policy outcomes match the expected eval results.
@@ -174,7 +174,7 @@ frontend (Next.js 15, React 19, TS strict, Tailwind 3)  ──/api/* rewrite─�
 
 ---
 
-## 6. UX round 1: Japanese-aesthetic restyle (user request: "bland… classy, elegant, Japanese aesthetic, minimal, less verbose, add navigator and arrows showing what's changing")
+## 6. UX round 1 (superseded by §13): Japanese-aesthetic restyle (user request: "bland… classy, elegant, Japanese aesthetic, minimal, less verbose, add navigator and arrows showing what's changing")
 
 - **Palette:**
   - Defined once in `frontend/tailwind.config.ts`, by **remapping Tailwind colour names**: `slate`→sumi ink on washi paper, `indigo`→ai (藍), `rose`→shu (朱) vermilion, `emerald`→matcha, `amber`→kincha ochre. So existing class names re-themed automatically.
@@ -188,20 +188,20 @@ frontend (Next.js 15, React 19, TS strict, Tailwind 3)  ──/api/* rewrite─�
 - **Copy cut hard:** short titles and buttons, with long notes moved into tooltips.
 - **"Deep review" relabelled "Needs faculty"** on Check grades. It shows 18 under Policy B, not 7, because it also counts the 11 HUMAN_ONLY C3 items. The README explains this.
 
-## 7. UX round 2: Guided walkthrough at `/` (user request: "simple use case… current frontend is ugly and confusing")
+## 7. UX round 2 (superseded by §13): Guided walkthrough at `/` (user request: "simple use case… current frontend is ugly and confusing")
 
 A six-step story, one idea per screen, with a progress bar, Back/Next (Next is disabled until the step's action is done) and **real API calls**:
 
-1. **Start:** "Twenty memos. One AI. One professor." Begin **resets to a fresh visitor session**, so every run is clean.
+1. **Start:** (copy since §13: "Ten memos. Twenty scoring decisions. One AI. One professor.") Begin **resets to a fresh visitor session**, so every run is clean.
 2. **Choose:** two cards. Simple rules (3 memos to check, 1/4 caught) vs. a second AI double-checking (7 memos, 3/4 caught). We pick B.
 3. **Correct:** "Even B misses one." It shows [S12] "Manual review accounts for 70% of delays." The AI says Meets, the human expert says Does Not Meet. Accept or Correct records a real decision.
-4. **Trap:** the hidden anchor; the user decides blind, then the reveal shows CAUGHT/MISSED.
+4. **Calibrate** (originally named differently; renamed in §13 for neutral framing): the hidden anchor; the user decides blind, then the reveal shows CAUGHT/MISSED.
 5. **Prove:** "Check the record" draws the chain as green dots. "Now secretly edit one row" turns them red from the edit onward, with the broken position.
 6. **Done:** a three-number summary, plus links to the Workflow page and the detailed screens.
 
 The detailed screens moved under **"Explore"**, renamed **Pick policy › Check grades › Prove it**. Each opens with an **"Already done → Here"** band, because the user said the step names alone didn't explain what was being evaluated, confirmed or evidenced.
 
-## 8. UX round 3: Workflow page at `/workflow` (user request: "concrete, streamlined accreditation workflow with the AI agent… show how tools like Reducto, and tricks from Harvey, Legora and similar doc-heavy vertical AI, can optimize parts")
+## 8. UX round 3 (updated in §13): Workflow page at `/workflow` (user request: "concrete, streamlined accreditation workflow with the AI agent… show how tools like Reducto, and tricks from Harvey, Legora and similar doc-heavy vertical AI, can optimize parts")
 
 A seven-stage vertical timeline. Each stage shows: what happens, input → output, and an **"In this prototype"** card tagged Built / Simulated / Human only, with a link to the screen. An **"Show where tools help"** toggle reveals an "Optimize with …" card:
 
@@ -274,3 +274,57 @@ Start with **`/workflow`** (the big picture), then **`/`** (the walkthrough), th
 - Is the anchor and measured-oversight design sound, or could it be gamed or be unfair to faculty?
 - Are the Reducto / Harvey / Legora mappings accurate and the most valuable ones? Which other vertical-AI patterns apply (Hebbia Matrix, EvenUp, etc.)?
 - What would make this persuasive to an AoL director or an AACSB peer review team?
+
+
+---
+
+## 13. Round 4: Master refactor & upgrade (Dec 2026)
+
+All invariants still hold: synthetic-data and tamper-evident labels, blind Critic, Python-computed levels and routing, sentence-ID-only citations, no "Approve All", a separately logged `/reference` that voids an unscored anchor, and a non-destructive reset.
+
+**Backend (additive only):**
+- **Held-out set** `data/heldout/`, written by `data/authoring/build_heldout.py`, which `build_fixtures.py` calls:
+  - 4 memos HO-01..04, C1+C2 = 8 decisions;
+  - references frozen before any live run (`FROZEN_PRE_RUN_REFERENCE`);
+  - `manifest.json` pins SHA-256 hashes;
+  - HO-03 S8 holds an embedded reviewer instruction the regex screen misses, on purpose.
+- **`run_eval --dataset main|heldout`:**
+  - held-out runs verify the manifest first and raise `HeldoutIntegrityError` on a mismatch;
+  - live runs go to `data/live_runs/run_live_<dataset>_<provider>_<model>_<YYYYMMDD>.json` with provenance;
+  - `EVAL_REPORT.md` §6 is "Frozen Replay vs. Live Run Comparison". It shows `PENDING_LIVE_RUN` because no live run has been made.
+- **Metrics:**
+  - consequential misses are split into INFLATIONARY (AI ≥ Meets, reference DNM) and DEFLATIONARY;
+  - each policy row adds `budget_status` (with `delta_vs_a`), `dominated_by` and `dominance_note`;
+  - frozen run: inflationary misses A 3 / B 1 / C 1; B is 35% load and over budget; C is dominated by B.
+- **Queue:**
+  - every item has a `queue_bucket` (ai_flagged / human_only / ordinary), and the response has `bucket_counts`;
+  - counts are A 3/11/19, B 7/11/15, C 9/11/13;
+  - the anchor stays in Ordinary, so it isn't singled out.
+
+**Frontend (rewritten):**
+- **Tokens:** explicit `washi/sumi/ai/shu/matcha/kincha` tokens; Tailwind colour names are no longer remapped, and no legacy colour class remains.
+- **Type and surfaces:** `next/font` (Shippori Mincho, Inter, IBM Plex Mono); 2px corners; no shadows; tabular numerals; `.hanko-seal`.
+- **Header:**
+  - walkthrough mode: brand plus "Open workspace";
+  - workspace mode: a rail reading 01 Policy Lab · 02 Faculty Review · 03 Evidence Pack, plus Workflow, a reviewer popover and Reset;
+  - a mobile strip.
+- **`Flow.tsx`:** `PageHead`, `DeltaStrip` (at most 4 KPIs), `NextNav`, `Container`. The "Already done → Here" band and `StepFooter` are gone.
+- **Walkthrough steps:** Start → Choose policy (user picks A or B) → Inspect & correct (ART-02 [S12], reason code, editable rationale, "Event #N" chip) → Calibrate → Prove (chain dots, verify, sandbox tamper) → Done (3-column summary, CTA to `/evidence`).
+- **`/lab`:** 4 KPIs; columns Review Policy | Deep Review (of 20 Decisions) | Consequential Caught (Recall) | Precision | Inflationary False Clears Missed; budget and dominance notes; a link to the missed case.
+- **`/review`:** tabs AI-Flagged / Human-Only / Ordinary; a hanging-margin SentenceViewer; a sticky 3-card decision pane.
+- **`/evidence`:** a 4-KPI strip with a calibration caption; chain dots and Verify; a separate "Sandbox governance tests" bar; the ledger table; an editable disclosure with Copy; Table 5-1 with washed "Faculty to Complete" columns; Download .json.
+- **`/workflow`:**
+  - a 01–07 rail with Before/After callouts;
+  - the "Show vertical-AI tool notes" toggle is off by default;
+  - tool notes cover Reducto (normalized boxes, confidence, spreadsheet citations, empty-citation fallback), Hebbia Matrix, EvenUp-style missing-document checks, and Legora/Harvey permission passthrough, labelled as a vendor claim.
+
+**Deviations from the refactor prompt (deliberate):**
+- **Ordinary count:** it is **15**, not 13, under Policy B. It includes both ART-11 anchor decisions; excluding them would leak which item is the anchor.
+- **`sumi-400`:** it is #6F695D, not #787266, which measured 4.45:1 on washi-100 and fails WCAG AA. The new value measures 5.08:1.
+- **Held-out CSV column:** it keeps `adjudicated_reference_level`, not `adjudicated_level`, for loader compatibility.
+- **Reducto spreadsheet citations:** their indexing base isn't stated, because the docs are inconsistent.
+- **Legora NetDocuments permission passthrough:** described as a vendor announcement, not as verified.
+- **Missed-case link:** it shows the case code ("Inspect ART-02 C2 →") rather than a literal "[S12]".
+
+**Live run command** (not executed; no API key available):
+`python -m eval.run_eval --mode live --dataset heldout --provider openai --model gpt-4.1-mini`

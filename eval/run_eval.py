@@ -4,9 +4,11 @@ Examples (from the repo root)::
 
     python -m eval.run_eval --mode frozen                 # replay run_v1_frozen.json, write EVAL_REPORT.md
     python -m eval.run_eval --mode frozen --check         # also assert every documented diagnostic case
-    python -m eval.run_eval --run data/frozen_runs/run_live_X.json   # re-evaluate a saved run
+    python -m eval.run_eval --run data/live_runs/run_live_X.json     # re-evaluate a saved run
     python -m eval.run_eval --mode live --provider openai --model gpt-4.1-mini
     python -m eval.run_eval --mode live --provider anthropic
+    python -m eval.run_eval --dataset heldout             # validate the held-out set (frozen references, no run yet)
+    python -m eval.run_eval --mode live --dataset heldout --provider openai --model gpt-4.1-mini
     python -m eval.run_eval --import-human-csv peer_scores.csv --provenance BLIND_PEER_RATERS
     python -m eval.run_eval --clear-human-override
 
@@ -17,8 +19,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import shutil
 import sys
+import tempfile
+from contextlib import contextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -35,20 +41,96 @@ from app.db import (  # noqa: E402
 )
 from app.llm_pipeline import ingest_run, load_run_file, make_provider, run_live  # noqa: E402
 from app.metrics import EvalContext, load_context, pilot_summary  # noqa: E402
+from app.segmentation import sha256_canonical, sha256_hex  # noqa: E402
 
 FROZEN_RUN = DEFAULT_DATA_DIR / "frozen_runs" / "run_v1_frozen.json"
 DEFAULT_REPORT = REPO / "EVAL_REPORT.md"
+HELDOUT_DIR = DEFAULT_DATA_DIR / "heldout"
+LIVE_RUNS_DIR = DEFAULT_DATA_DIR / "live_runs"
+LIVE_HELDOUT_COMMAND = "python -m eval.run_eval --mode live --dataset heldout --provider openai --model gpt-4.1-mini"
 ABBR = {"DOES_NOT_MEET": "DNM", "MEETS": "ME", "EXCEEDS": "EX", "NEEDS_HUMAN": "NH"}
 
 
 # --------------------------------------------------------------------------- #
 # Evaluation
 # --------------------------------------------------------------------------- #
-def evaluate_run(run: dict[str, Any], data_dir: Path = DEFAULT_DATA_DIR) -> tuple[dict[str, Any], EvalContext]:
+def evaluate_run(run: dict[str, Any], data_dir: Path | None = None) -> tuple[dict[str, Any], EvalContext]:
+    if data_dir is None:
+        with dataset_dir(run.get("dataset", "main")) as d:
+            return evaluate_run(run, d)
     conn = init_db(":memory:", data_dir)
     ingest_run(conn, run)
     ctx = load_context(conn, run["run_id"])
     return pilot_summary(ctx, "B"), ctx
+
+
+# --------------------------------------------------------------------------- #
+# Datasets: main (authored alongside the prompts) and heldout (frozen references, unseen by the prompts)
+# --------------------------------------------------------------------------- #
+class HeldoutIntegrityError(RuntimeError):
+    pass
+
+
+def heldout_manifest(heldout_dir: Path = HELDOUT_DIR) -> dict[str, Any]:
+    return json.loads((heldout_dir / "manifest.json").read_text(encoding="utf-8"))
+
+
+def manifest_sha256(heldout_dir: Path = HELDOUT_DIR) -> str:
+    return sha256_hex((heldout_dir / "manifest.json").read_text(encoding="utf-8"))
+
+
+def verify_heldout(heldout_dir: Path = HELDOUT_DIR) -> dict[str, Any]:
+    """Prove the held-out references and memos are exactly what was frozen in manifest.json."""
+    manifest = heldout_manifest(heldout_dir)
+    csv_text = (heldout_dir / "heldout_human_ratings.csv").read_text(encoding="utf-8")
+    artifacts = json.loads((heldout_dir / "heldout_artifacts.json").read_text(encoding="utf-8"))["artifacts"]
+    if sha256_hex(csv_text) != manifest["heldout_human_ratings_sha256"]:
+        raise HeldoutIntegrityError("heldout_human_ratings.csv does not match the hash frozen in manifest.json")
+    if sha256_canonical(artifacts) != manifest["heldout_artifacts_sha256"]:
+        raise HeldoutIntegrityError("heldout_artifacts.json does not match the hash frozen in manifest.json")
+    rows = read_human_ratings_csv(heldout_dir / "heldout_human_ratings.csv")
+    if len(rows) != manifest["decisions"] or {r["provenance_label"] for r in rows} != {manifest["reference_provenance"]}:
+        raise HeldoutIntegrityError("held-out reference rows do not match the manifest")
+    with dataset_dir("heldout", heldout_dir) as d:
+        init_db(":memory:", d)  # re-segments every memo and checks content hashes
+    return manifest
+
+
+@contextmanager
+def dataset_dir(dataset: str, heldout_dir: Path = HELDOUT_DIR):
+    """Yield a data directory init_db can seed for the chosen dataset (main = the repo data dir)."""
+    if dataset == "main":
+        yield DEFAULT_DATA_DIR
+        return
+    with tempfile.TemporaryDirectory(prefix="heldout-") as tmp:
+        t = Path(tmp)
+        shutil.copy(DEFAULT_DATA_DIR / "cycle_fixture.json", t / "cycle_fixture.json")
+        shutil.copy(heldout_dir / "heldout_artifacts.json", t / "artifacts.json")
+        shutil.copy(heldout_dir / "heldout_human_ratings.csv", t / "blind_human_ratings.csv")
+        yield t
+
+
+def dataset_artifacts(dataset: str, heldout_dir: Path = HELDOUT_DIR) -> list[dict[str, Any]]:
+    src = DEFAULT_DATA_DIR / "artifacts.json" if dataset == "main" else heldout_dir / "heldout_artifacts.json"
+    return json.loads(src.read_text(encoding="utf-8"))["artifacts"]
+
+
+def live_run_path(dataset: str, provider: str, model: str, when: datetime, out_dir: Path = LIVE_RUNS_DIR) -> Path:
+    safe = re.sub(r"[^A-Za-z0-9.-]+", "-", model).strip("-") or "default"
+    return out_dir / f"run_live_{dataset}_{provider}_{safe}_{when.strftime('%Y%m%d')}.json"
+
+
+def add_live_provenance(run: dict[str, Any], *, dataset: str, provider: str, model_id: str, when: datetime,
+                        heldout_dir: Path = HELDOUT_DIR) -> dict[str, Any]:
+    run = dict(run)
+    run.update({
+        "dataset": dataset,
+        "provider": provider,
+        "model_id": model_id,
+        "timestamp_utc": when.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "reference_manifest_sha256": manifest_sha256(heldout_dir) if dataset == "heldout" else None,
+    })
+    return run
 
 
 def _pct(x: float | None) -> str:
@@ -97,19 +179,23 @@ def render_report(summary: dict[str, Any], run: dict[str, Any]) -> str:
     w("")
     w(f"**Consequential disagreement.** {summary['consequential_disagreement_definition']}")
     w("")
-    w("| Policy | Routed to deep review (new work) | Consequential caught (recall) | Precision | False clears missed |")
-    w("|---|---|---|---|---|")
+    w("| Policy | Routed to deep review (new work) | Consequential caught (recall) | Precision | False clears missed | Inflationary missed | Dominated by |")
+    w("|---|---|---|---|---|---|---|")
     for p in summary["policies"]:
         budget = " ⚠ over budget" if p["over_flag_budget"] else ""
         w(f"| **{p['policy']}** | {p['cases_routed_deep_review']} of {p['denominator']} ({p['flag_budget_pct']:.0f}%){budget} | "
           f"{p['consequential_disagreements_caught']}/{p['consequential_disagreements_total']} ({_pct(p['recall'])}) | "
           f"{p['precision_numerator']}/{p['cases_routed_deep_review']} ({_pct(p['precision'])}) | "
-          f"{p['consequential_disagreements_missed']} |")
+          f"{p['consequential_disagreements_missed']} | {p['inflationary_false_clears_count']} | "
+          f"{(p['dominated_by'] + ' — ' + p['dominance_note']) if p['dominated_by'] else '—'} |")
     w("")
     for p in summary["policies"]:
         w(f"- **Policy {p['policy']}** — {p['description']}")
     w(f"- Flag budget threshold: {summary['policies'][0]['flag_budget_threshold_pct']:.0f}% of AI-eligible items. "
       "Precision = routed items where the Scorer differs from the human reference ÷ routed items.")
+    w("")
+    for k, v in summary["direction_definitions"].items():
+        w(f"- **{k.title()}** — {v}")
     w("")
     w("### False clears (consequential disagreements left in the ordinary queue)")
     w("")
@@ -211,6 +297,7 @@ def render_report(summary: dict[str, Any], run: dict[str, Any]) -> str:
     w(f"Excluded from cohort metrics: {ex['calibration_anchor_proposals']} calibration-anchor proposals; "
       f"{ex['human_only_proposals']} HUMAN_ONLY (C3) items routed to faculty without any model call (see preflight PF-01).")
     w("")
+    L.extend(render_comparison(summary, run))
     w("## Limitations")
     w("")
     w("- Synthetic artifacts and synthetic reference judgments; n = 10 memos × 2 criteria. Treat all rates as illustrative.")
@@ -220,6 +307,54 @@ def render_report(summary: dict[str, Any], run: dict[str, Any]) -> str:
     w("- The audit ledger is tamper-evident (application-level hash chain + DB triggers), not tamper-proof.")
     w("")
     return "\n".join(L)
+
+
+def _policy_cells(summary: dict[str, Any]) -> dict[str, str]:
+    out = {}
+    for p in summary["policies"]:
+        out[p["policy"]] = (f"{p['cases_routed_deep_review']}/{p['denominator']} · "
+                            f"{p['consequential_disagreements_caught']}/{p['consequential_disagreements_total']} caught · "
+                            f"prec {p['precision_numerator']}/{p['cases_routed_deep_review']} · "
+                            f"{p.get('inflationary_false_clears_count', 0)} infl. missed")
+    return out
+
+
+def render_comparison(primary: dict[str, Any], primary_run: dict[str, Any], live_dir: Path = LIVE_RUNS_DIR,
+                      heldout_dir: Path = HELDOUT_DIR) -> list[str]:
+    """Frozen replay vs. any saved live runs. Never invents a number: missing runs are shown as PENDING_LIVE_RUN."""
+    L = ["## 6. Frozen Replay vs. Live Run Comparison", ""]
+    try:
+        m = heldout_manifest(heldout_dir)
+        L += [f"Held-out set: {len(m['artifacts'])} fresh memos / {m['decisions']} decisions, references frozen "
+              f"{m['frozen_at_utc']} (`{m['reference_provenance']}`, sha256 `{m['heldout_human_ratings_sha256'][:16]}…`). "
+              "The deterministic injection screen at freeze time flagged: "
+              + (", ".join(f"{k} {[x['sentence_id'] for x in v]}" for k, v in m["deterministic_injection_screen_at_freeze"].items() if v)
+                 or "nothing (HO-03's reviewer-addressed instruction is not caught by the pattern screen — a known gap, deliberately not patched to fit the held-out set)")
+              + ".", ""]
+    except FileNotFoundError:
+        L += ["Held-out set not built. Run `python data/authoring/build_fixtures.py`.", ""]
+    rows = [("main", primary_run.get("provenance_label", primary["run"]["mode"]), primary)]
+    files = sorted(live_dir.glob("run_live_*.json")) if live_dir.exists() else []
+    for f in files:
+        run = load_run_file(f)
+        try:
+            summ, _ = evaluate_run(run)
+            rows.append((run.get("dataset", "main"), f"LIVE {run.get('scorer_model_id', '?')} ({f.name})", summ))
+        except Exception as exc:  # report, don't hide
+            L.append(f"- `{f.name}` could not be evaluated: {type(exc).__name__}: {exc}")
+    L += ["| Dataset | Run | Policy A (load · caught · precision · inflationary missed) | Policy B | Policy C | AI–Human α |",
+          "|---|---|---|---|---|---|"]
+    for ds, label, summ in rows:
+        c = _policy_cells(summ)
+        L.append(f"| {ds} | {label} | {c['A']} | {c['B']} | {c['C']} | "
+                 f"{_num(summ['agreement']['ai_human']['krippendorff_alpha_ordinal'])} |")
+    if not any(ds == "heldout" for ds, _l, _s in rows):
+        L += ["| heldout | `PENDING_LIVE_RUN` | — | — | — | — |", "",
+              "**PENDING_LIVE_RUN.** No live model has been run on the held-out set, so no live figures are reported. "
+              f"With an API key exported, run:", "", f"```bash\n{LIVE_HELDOUT_COMMAND}\n```"]
+    L += ["", "_The frozen replay is authored synthetic output for documented failure modes; only live rows reflect "
+          "real model behaviour. Rows on different datasets are not directly comparable._", ""]
+    return L
 
 
 # --------------------------------------------------------------------------- #
@@ -285,6 +420,8 @@ def import_human_csv(path: Path, provenance: str, data_dir: Path = DEFAULT_DATA_
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Pilot Review evaluation CLI")
     ap.add_argument("--mode", choices=["frozen", "live"], default="frozen")
+    ap.add_argument("--dataset", choices=["main", "heldout"], default="main",
+                    help="main = authored fixture (default); heldout = fresh memos with references frozen before any run")
     ap.add_argument("--run", type=Path, help="Evaluate a saved run JSON instead of the default frozen run")
     ap.add_argument("--provider", choices=["openai", "anthropic"])
     ap.add_argument("--model", help="Scorer model (live mode)")
@@ -305,19 +442,37 @@ def main(argv: list[str] | None = None) -> int:
         target = import_human_csv(args.import_human_csv, args.provenance)
         print(f"Imported {args.import_human_csv} as {args.provenance} -> {target.relative_to(REPO)}")
 
+    if args.dataset == "heldout":
+        manifest = verify_heldout()
+        print(f"Held-out set verified: {len(manifest['artifacts'])} memos / {manifest['decisions']} decisions; "
+              f"references frozen {manifest['frozen_at_utc']} (sha256 {manifest['heldout_human_ratings_sha256'][:16]}…).")
+
     if args.mode == "live":
         if not args.provider:
             ap.error("--mode live requires --provider")
         scorer = make_provider(args.provider, args.model)
         critic = make_provider(args.provider, args.critic_model or args.model)
         cycle_fx = json.loads((DEFAULT_DATA_DIR / "cycle_fixture.json").read_text(encoding="utf-8"))
-        artifacts = json.loads((DEFAULT_DATA_DIR / "artifacts.json").read_text(encoding="utf-8"))["artifacts"]
-        run = run_live(scorer=scorer, critic=critic, cycle_fixture=cycle_fx, artifacts=artifacts,
+        run = run_live(scorer=scorer, critic=critic, cycle_fixture=cycle_fx, artifacts=dataset_artifacts(args.dataset),
                        frozen_reference_run=load_run_file(FROZEN_RUN), artifact_ids=args.artifacts,
                        progress=lambda m: print(f"  live: {m}", flush=True))
-        out = DEFAULT_DATA_DIR / "frozen_runs" / f"{run['run_id'].lower()}.json"
+        when = datetime.now(timezone.utc)
+        run = add_live_provenance(run, dataset=args.dataset, provider=args.provider, model_id=scorer.model, when=when)
+        LIVE_RUNS_DIR.mkdir(parents=True, exist_ok=True)
+        out = live_run_path(args.dataset, args.provider, scorer.model, when)
         out.write_text(json.dumps(run, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         print(f"Saved live run -> {out.relative_to(REPO)}")
+        if args.dataset == "heldout":
+            live_summary, _ = evaluate_run(run)
+            for p in live_summary["policies"]:
+                print(f"  held-out live Policy {p['policy']}: routed {p['cases_routed_deep_review']}/{p['denominator']} | caught "
+                      f"{p['consequential_disagreements_caught']}/{p['consequential_disagreements_total']} | inflationary missed "
+                      f"{p['inflationary_false_clears_count']}")
+            run = load_run_file(FROZEN_RUN)  # the report body stays the main frozen replay; §6 adds the live row
+    elif args.dataset == "heldout" and not args.run:
+        print("PENDING_LIVE_RUN: no model output exists for the held-out set (none is fabricated). Export an API key and run:")
+        print(f"  {LIVE_HELDOUT_COMMAND}")
+        return 0
     else:
         run = load_run_file(args.run or FROZEN_RUN)
 

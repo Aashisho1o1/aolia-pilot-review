@@ -1,6 +1,5 @@
 "use client";
 
-import { Ban, FlaskConical, ShieldAlert, ShieldCheck } from "lucide-react";
 import type { ApiErrorDetail, LedgerEvent, Verification } from "@/lib/api";
 import { Hash } from "./ui";
 
@@ -17,70 +16,80 @@ interface Props {
   onExpired: () => void;
 }
 
-const ACTOR_TONE: Record<string, string> = {
-  HUMAN: "text-indigo-800", AI_SCORER: "text-slate-700", AI_CRITIC: "text-slate-700", SYSTEM_GUARD: "text-amber-800",
-};
-
 function payloadSummary(p: Record<string, unknown>): string {
-  return Object.entries(p).filter(([k]) => !k.endsWith("_digest_sha256")).slice(0, 5)
+  return Object.entries(p).filter(([k]) => !k.endsWith("_digest_sha256")).slice(0, 4)
     .map(([k, v]) => `${k}=${typeof v === "object" ? JSON.stringify(v) : String(v)}`).join(" · ");
 }
 
 export default function LedgerVerifierPanel(props: Props) {
   const { events, verification: v, expiredResult } = props;
   const brokenSeq = v?.status === "BROKEN" ? v.broken_at_seq : null;
+  const position = brokenSeq !== null ? events.findIndex((e) => e.seq === brokenSeq) + 1 : null;
+  const head = events[events.length - 1]?.event_hash;
   return (
-    <section className="card" aria-labelledby="ledger-h">
-      <div className="card-h flex flex-wrap items-center gap-2">
-        <h2 id="ledger-h">Ledger</h2>
-        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-normal text-slate-600">{props.label}</span>
-        <span className="text-xs font-normal text-slate-500">{events.length} events</span>
+    <section aria-labelledby="ledger-h" className="space-y-5">
+      <div className="flex flex-wrap items-baseline justify-between gap-3">
+        <h2 id="ledger-h" className="font-serif text-xl font-medium">Audit ledger</h2>
+        <span className="font-mono text-[11px] text-sumi-400">{props.label}</span>
       </div>
-      <div className="flex flex-wrap gap-2 border-b border-slate-100 px-4 py-3">
-        <button type="button" className="btn-primary" onClick={props.onVerify} disabled={props.busy}><ShieldCheck className="h-4 w-4" aria-hidden /> Verify chain</button>
-        <button type="button" className="btn-danger" onClick={props.onTamper} disabled={props.busy || !props.tamperEnabled}
-          title={props.tamperEnabled ? "Sandbox: simulate a rogue DBA editing one row" : "Disabled on this deployment; use python eval/tamper_demo.py --seq <N>"}>
-          <FlaskConical className="h-4 w-4" aria-hidden /> Simulate tamper
-        </button>
-        <button type="button" className="btn-ghost" onClick={props.onExpired} disabled={props.busy}><Ban className="h-4 w-4" aria-hidden /> Try expired cycle</button>
+
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-y border-sumi-200 py-4">
+        <div className="flex flex-wrap items-center gap-1.5" aria-label={`${events.length} events`}>
+          {events.map((e) => (
+            <span key={e.seq} title={`#${e.seq} ${e.action}`}
+              className={`h-2 w-2 rounded-full ${brokenSeq !== null && e.seq >= brokenSeq ? "bg-shu-600" : e.action === "ACCESS_DENIED" ? "bg-kincha-700" : "bg-matcha-700"}`} />
+          ))}
+        </div>
+        <span className="font-mono text-[11px] text-sumi-400">{events.length} events · head <Hash value={head} /></span>
+        <button type="button" className="btn-primary ml-auto" onClick={props.onVerify} disabled={props.busy}>Verify Chain Integrity</button>
       </div>
 
       {v ? (
         v.status === "BROKEN" ? (
-          <div role="alert" className="border-b border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900">
-            <p className="flex items-center gap-1.5 text-base font-semibold"><ShieldAlert className="h-5 w-5" aria-hidden /> CHAIN BROKEN AT EVENT #{v.broken_at_seq}</p>
-            <p className="mt-1 font-mono text-xs">{v.failure}: expected {v.expected_hash ?? v.expected_prev_hash} · stored {v.stored_hash ?? v.stored_prev_hash}</p>
-            <p className="mt-1 text-xs">Reset to continue; the altered chain is kept.</p>
+          <div role="alert" className="rise border-l-2 border-shu-600 bg-shu-50 px-4 py-3">
+            <p className="font-mono text-[13px] font-medium text-shu-600">CHAIN BROKEN AT EVENT #{position} <span className="font-normal text-sumi-400">(ledger seq {brokenSeq})</span></p>
+            <p className="mt-1 break-all font-mono text-[11px] text-sumi-600">{v.failure}: expected {v.expected_hash ?? v.expected_prev_hash} · stored {v.stored_hash ?? v.stored_prev_hash}</p>
+            <p className="mt-1 text-[12px] text-sumi-600">Reset starts a fresh chain; the altered chain is kept as evidence.</p>
           </div>
         ) : (
-          <div role="status" className="border-b border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-800">
-            <ShieldCheck className="mr-1 inline h-4 w-4" aria-hidden />{v.message}
-          </div>
+          <p role="status" className="rise font-mono text-[13px] text-matcha-700">✓ {v.message}</p>
         )
       ) : null}
-      {props.tamperInfo ? <p className="border-b border-slate-100 px-4 py-2 text-xs text-slate-600">{props.tamperInfo}</p> : null}
-      {expiredResult ? (
-        <div className="border-b border-slate-100 px-4 py-2 text-xs">
-          <span className="font-semibold text-rose-700">HTTP {expiredResult.status} {expiredResult.detail.code}</span> — {expiredResult.detail.message}
-          {expiredResult.detail.audit_event ? <span className="ml-1 text-slate-500">Logged as event #{expiredResult.detail.audit_event.seq}.</span> : null}
-        </div>
-      ) : null}
 
-      <div className="max-h-[420px] overflow-auto">
-        <table className="w-full">
-          <thead className="sticky top-0 bg-slate-50">
-            <tr><th className="th">Seq</th><th className="th">Time (UTC)</th><th className="th">Actor</th><th className="th">Action</th><th className="th">Entity</th><th className="th">Payload (structured)</th><th className="th">prev → hash</th></tr>
+      <div className="surface px-5 py-4">
+        <p className="eyebrow">Sandbox governance tests</p>
+        <div className="mt-3 flex flex-wrap gap-3">
+          <button type="button" className="btn-quiet" onClick={props.onExpired} disabled={props.busy}>Test Expired Cycle Access (CYCLE-2026-FALL-CLOSED)</button>
+          <button type="button" className="btn-alert" onClick={props.onTamper} disabled={props.busy || !props.tamperEnabled}
+            title={props.tamperEnabled ? "Edits one row in this visitor's chain with triggers bypassed" : "Disabled on this deployment; use python eval/tamper_demo.py --seq <N>"}>
+            Simulate Rogue DBA Tamper (Sandbox)
+          </button>
+        </div>
+        {expiredResult ? (
+          <p className="mt-3 text-[13px]">
+            <span className="font-mono font-medium text-shu-600">HTTP {expiredResult.status} {expiredResult.detail.code}</span>
+            <span className="text-sumi-600"> — {expiredResult.detail.message}</span>
+            {expiredResult.detail.audit_event ? <span className="text-sumi-400"> Logged as ACCESS_DENIED (seq {expiredResult.detail.audit_event.seq}).</span> : null}
+          </p>
+        ) : null}
+        {props.tamperInfo ? <p className="mt-3 text-[12px] leading-relaxed text-sumi-600">{props.tamperInfo}</p> : null}
+      </div>
+
+      <div className="max-h-[440px] overflow-auto border-y border-sumi-200">
+        <table className="w-full min-w-[900px]">
+          <thead className="sticky top-0 border-b border-sumi-200 bg-washi-100">
+            <tr><th className="th">Seq</th><th className="th">Time (UTC)</th><th className="th">Actor</th><th className="th">Action</th><th className="th">Entity</th><th className="th">Payload (IDs only)</th><th className="th">Hash</th></tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-sumi-200">
             {events.map((e) => (
-              <tr key={e.seq} className={e.seq === brokenSeq ? "bg-rose-100" : e.action === "ACCESS_DENIED" ? "bg-amber-50" : ""}>
-                <td className="td font-mono text-xs">#{e.seq}</td>
-                <td className="td whitespace-nowrap font-mono text-[11px] text-slate-500">{e.created_at.replace("T", " ").replace("Z", "")}</td>
-                <td className={`td text-xs ${ACTOR_TONE[e.actor_type] ?? ""}`}><div className="font-medium">{e.actor_type}</div><div className="text-slate-500">{e.actor_id}</div></td>
-                <td className="td font-mono text-xs font-semibold">{e.action}</td>
-                <td className="td font-mono text-[11px]">{e.entity_ref}</td>
-                <td className="td max-w-[360px] truncate text-[11px] text-slate-600" title={JSON.stringify(e.payload)}>{payloadSummary(e.payload)}</td>
-                <td className="td whitespace-nowrap text-[11px]"><Hash value={e.prev_hash === "GENESIS" ? null : e.prev_hash} n={6} />{e.prev_hash === "GENESIS" ? <code className="font-mono text-slate-500">GENESIS</code> : null} → <Hash value={e.event_hash} n={6} /></td>
+              <tr key={e.seq} className={brokenSeq !== null && e.seq === brokenSeq ? "bg-shu-50" : e.action === "ACCESS_DENIED" ? "bg-kincha-50" : ""}>
+                <td className="td tabular py-3 font-mono text-[12px]">{e.seq}</td>
+                <td className="td whitespace-nowrap py-3 font-mono text-[11px] text-sumi-400">{e.created_at.replace("T", " ").replace("Z", "")}</td>
+                <td className="td py-3 text-[12px]"><div className="text-sumi-950">{e.actor_type}</div><div className="text-sumi-400">{e.actor_id}</div></td>
+                <td className="td py-3 font-mono text-[12px] text-sumi-950">{e.action}</td>
+                <td className="td py-3 font-mono text-[11px]">{e.entity_ref}</td>
+                <td className="td max-w-[320px] truncate py-3 text-[11px] text-sumi-600" title={JSON.stringify(e.payload)}>{payloadSummary(e.payload)}</td>
+                <td className="td whitespace-nowrap py-3"><Hash value={e.event_hash} /></td>
               </tr>
             ))}
           </tbody>

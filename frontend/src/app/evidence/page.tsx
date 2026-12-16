@@ -4,7 +4,7 @@ import { Copy, Download } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import LedgerVerifierPanel from "@/components/LedgerVerifierPanel";
 import Table51Preview from "@/components/Table51Preview";
-import { DeltaStrip, PageHead } from "@/components/Flow";
+import { Container, DeltaStrip, NextNav, PageHead } from "@/components/Flow";
 import { ErrorBox, Hash, Loading, fmt } from "@/components/ui";
 import { api, ApiError, type ApiErrorDetail, type EvidencePack, type LedgerEvent, type Me, type Verification } from "@/lib/api";
 
@@ -65,7 +65,7 @@ export default function EvidencePage() {
     }
   }
 
-  async function download() {
+  async function downloadSnapshot() {
     window.location.href = api.evidenceDownloadUrl("B");
     window.setTimeout(() => { void refreshLedger(); }, 800);
   }
@@ -73,48 +73,45 @@ export default function EvidencePage() {
   if (error) return <ErrorBox error={error} />;
   if (!pack) return <Loading label="Assembling evidence pack…" />;
   const o = pack.oversight;
+  const chain = verification?.status ?? o.ledger.status;
+  const download = (
+    <button type="button" className="btn-primary" onClick={downloadSnapshot}><Download className="h-3.5 w-3.5" aria-hidden /> Download Evidence Snapshot (.json)</button>
+  );
 
   return (
-    <div className="space-y-8">
-      <PageHead title="Prove the record" sub="What an accreditation reviewer can check for themselves."
-        done="The professor’s decisions were recorded, each linked to the one before."
-        now="Verify the record is intact, and export the evidence."
-        right={<button type="button" className="btn-primary" onClick={download}><Download className="h-4 w-4" aria-hidden /> Download .json</button>} />
-      <DeltaStrip caption="Oversight" items={[
-        { label: "Confirmed", to: String(o.confirmed_count), tone: "neutral" },
-        { label: "Corrected", to: String(o.overridden_count), dir: o.overridden_count ? "up" : "flat", tone: "good" },
-        { label: "Anchors caught", to: `${o.anchors_caught}/${o.anchor_items_total}`, dir: o.anchors_caught ? "up" : "flat", tone: "good" },
-        { label: "α  AI vs human ceiling", from: fmt(o.ai_human_alpha), to: fmt(o.human_human_alpha), tone: "neutral" },
-        { label: "Chain", to: verification?.status ?? o.ledger.status, dir: (verification?.status ?? o.ledger.status) === "BROKEN" ? "down" : "flat", tone: (verification?.status ?? o.ledger.status) === "BROKEN" ? "bad" : "good" },
-      ]} />
-
-      <section aria-label="Measured oversight summary" className="card p-4">
-        <p className="eyebrow">Detail</p>
-        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
-          <span>Rubric <Hash value={o.rubric_sha256} /></span>
-          <span>Model <code className="font-mono">{o.scorer_model_id}</code></span>
-          <span>Prompt <Hash value={o.prompt_template_sha256} /></span>
-          <span>Ledger head <Hash value={o.ledger.head_hash} /></span>
-          <span>Reviewer: {me?.user.display_label}</span>
-          <span title={o.review_duration_note}>Median review {o.median_review_duration_sec ?? "—"}s</span>
-        </div>
-      </section>
+    <Container>
+      <PageHead eyebrow="03 · Evidence Pack" title="What an accreditation reviewer can verify"
+        sub="Measured oversight, an append-only hash chain, scope enforcement, and a Table 5-1 built only from confirmed decisions." />
+      <DeltaStrip caption="Demo contains 1 calibration check; production norming uses 5–8% pooled across reviewers with both flawed-AI and correct-AI anchors."
+        items={[
+          { label: "Confirmed · Overrides", value: `${o.confirmed_count} · ${o.overridden_count}`, note: `${o.overrides_with_rationale} overrides with rationale`, tone: o.overridden_count ? "gain" : "neutral" },
+          { label: "Calibration caught", value: `${o.anchors_caught}/${o.anchor_items_total}`,
+            note: o.anchors_voided_reference_viewed ? `${o.anchors_voided_reference_viewed} void (reference opened first)` : "Committee-level only", tone: o.anchors_caught ? "gain" : "neutral" },
+          { label: "AI vs. human α", value: fmt(o.ai_human_alpha), note: `Human–human ceiling ${fmt(o.human_human_alpha)}`, tone: "neutral" },
+          { label: "Ledger chain", value: chain === "BROKEN" ? "Broken" : chain === "VERIFIED" ? "Intact" : chain,
+            note: verification ? "Verified just now" : "Status at load", tone: chain === "BROKEN" ? "risk" : "gain" },
+        ]} />
+      <p className="-mt-6 font-mono text-[11px] text-sumi-400">
+        rubric <Hash value={o.rubric_sha256} /> · model {o.scorer_model_id} · prompts <Hash value={o.prompt_template_sha256} /> · reviewer {me?.user.full_name ?? "—"} · median review {o.median_review_duration_sec ?? "—"}s
+      </p>
 
       <LedgerVerifierPanel label={label} events={events} verification={verification} tamperEnabled={me?.demo_tamper_enabled ?? false}
         tamperInfo={tamperInfo} expiredResult={expired} busy={busy} onVerify={verify} onTamper={tamper} onExpired={testExpired} />
 
-      <section className="card" aria-labelledby="disc-h">
-        <div className="card-h flex items-center justify-between">
-          <h2 id="disc-h">AI-use disclosure</h2>
-          <button type="button" className="btn-ghost" onClick={async () => { await navigator.clipboard.writeText(disclosure); setCopied(true); window.setTimeout(() => setCopied(false), 1500); }}>
-            <Copy className="h-4 w-4" aria-hidden /> {copied ? "Copied" : "Copy"}
+      <section aria-labelledby="disc-h">
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 id="disc-h" className="font-serif text-xl font-medium">AI-use disclosure draft</h2>
+          <button type="button" className="btn-quiet" onClick={async () => { await navigator.clipboard.writeText(disclosure); setCopied(true); window.setTimeout(() => setCopied(false), 1500); }}>
+            <Copy className="h-3.5 w-3.5" aria-hidden /> {copied ? "Copied" : "Copy Disclosure"}
           </button>
         </div>
-        <textarea aria-label="AI-use disclosure draft" className="h-72 w-full resize-y border-0 p-4 font-mono text-xs leading-relaxed text-slate-800 focus:ring-0"
-          value={disclosure} onChange={(e) => setDisclosure(e.target.value)} />
-              </section>
+        <textarea aria-label="AI-use disclosure draft" value={disclosure} onChange={(e) => setDisclosure(e.target.value)}
+          className="mt-4 h-72 w-full resize-y border border-sumi-200 bg-washi-50 p-5 font-mono text-[12px] leading-relaxed text-sumi-800" />
+        <p className="mt-2 text-[11px] text-sumi-400">Generated from ledger counts and run metadata; edits stay in this browser until copied.</p>
+      </section>
 
-      <Table51Preview table={pack.table_5_1} />
-    </div>
+      <Table51Preview table={pack.table_5_1} action={download} />
+      <NextNav prev={{ href: "/review", label: "Faculty Review" }} next={{ href: "/workflow", label: "The 7-stage accreditation workflow" }} />
+    </Container>
   );
 }

@@ -1,30 +1,27 @@
-import { ClipboardList } from "lucide-react";
 import type { Preflight } from "@/lib/api";
 import { Pill } from "./ui";
 
 export default function PreflightMismatchBanner({ items }: { items: Preflight[] }) {
   if (!items.length) return null;
   return (
-    <section aria-labelledby="pf-h" className="rounded-lg border border-dashed border-slate-300 bg-white p-4">
-      <div className="flex items-center gap-2">
-        <ClipboardList className="h-4 w-4 text-slate-500" aria-hidden />
-        <h2 id="pf-h" className="text-sm font-semibold">Preflight · rubric alignment</h2>
-      </div>
+    <section aria-labelledby="pf-h" className="surface p-6">
+      <p className="eyebrow">Preflight · assignment–rubric alignment</p>
       {items.map((m) => (
-        <div key={m.mismatch_id} className="mt-3 grid gap-3 md:grid-cols-[auto_1fr_auto]">
-          <div className="flex flex-col gap-1">
-            <code className="font-mono text-sm font-semibold">{m.mismatch_id}</code>
-            <Pill tone="amber">{m.status.replaceAll("_", " ")}</Pill>
-          </div>
+        <div key={m.mismatch_id} className="mt-3 grid gap-6 md:grid-cols-[1fr_260px]">
           <div>
-            <p className="text-sm"><span className="font-medium">{m.criterion_id}: {m.criterion_title}.</span> {m.issue}</p>
-            <p className="mt-1 text-xs text-slate-500">Classification: {m.classification} · not a student scoring error · detected by {m.detected_by}</p>
+            <h2 id="pf-h" className="font-serif text-lg font-medium">
+              <span className="font-mono text-[13px] text-sumi-400">{m.mismatch_id}</span> {m.criterion_id} · {m.criterion_title}
+            </h2>
+            <p className="mt-2 max-w-reading text-[14px] leading-relaxed text-sumi-800">{m.issue}</p>
+            <p className="mt-2 flex flex-wrap items-center gap-2 text-[12px] text-sumi-400">
+              <Pill tone="kincha">{m.status.replaceAll("_", " ")}</Pill> {m.classification} · not a student scoring error · {m.detected_by}
+            </p>
           </div>
-          <div className="text-sm">
-            <p className="text-xs uppercase tracking-wide text-slate-500">Owner</p>
-            <p className="font-medium">{m.owner}</p>
-            <p className="mt-2 text-xs uppercase tracking-wide text-slate-500">Committee options</p>
-            <ul className="list-inside list-disc text-xs text-slate-700">{m.options.map((o) => <li key={o}>{o}</li>)}</ul>
+          <div className="text-[13px]">
+            <p className="eyebrow">Owner</p>
+            <p className="mt-1 text-sumi-950">{m.owner}</p>
+            <p className="eyebrow mt-4">Committee options</p>
+            <ul className="mt-1 space-y-1 text-[12px] text-sumi-600">{m.options.map((o) => <li key={o}>— {o}</li>)}</ul>
           </div>
         </div>
       ))}

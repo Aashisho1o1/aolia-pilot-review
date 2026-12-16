@@ -23,6 +23,7 @@ export interface Me {
 export interface CaseRef {
   proposal_id: string; artifact_id: string; anon_code: string; criterion_id: string; diagnostic_tag: string;
   scorer_level: ComputedLevel; critic_level: ComputedLevel | null; reference_level: Level | null; reasons: string[];
+  direction: "INFLATIONARY" | "DEFLATIONARY" | null;
 }
 export interface PolicyRow {
   policy: Policy; description: string; denominator: number; cases_routed_deep_review: number;
@@ -30,6 +31,11 @@ export interface PolicyRow {
   consequential_disagreements_total: number; consequential_disagreements_caught: number;
   consequential_disagreements_missed: number; recall: number | null; precision: number | null;
   precision_numerator: number; caught_cases: CaseRef[]; false_clears: CaseRef[];
+  inflationary_total: number; inflationary_false_clears_count: number; inflationary_false_clear_ids: string[];
+  deflationary_errors_count: number; deflationary_missed_count: number;
+  budget_status: { routed: number; denominator: number; load_pct: number; budget_pct: number; over_budget: boolean;
+    delta_vs_a?: { extra_reviews: number; extra_catches: number } };
+  dominated_by: Policy | null; dominance_note: string | null;
 }
 export interface CI { low: number | null; high: number | null; valid_resamples: number; resamples: number }
 export interface AgreementBlock {
@@ -76,6 +82,7 @@ export interface Summary {
   selected_policy: Policy;
   consequential_disagreement_definition: string;
   policies: PolicyRow[];
+  direction_definitions: Record<"INFLATIONARY" | "DEFLATIONARY", string>;
   critic: { critic_flags: number; critic_precision: number | null; critic_precision_numerator: number;
     critic_recall_on_consequential: number | null; critic_consequential_caught: number; consequential_total: number };
   agreement: { human_human: AgreementBlock; ai_human: AgreementBlock; confusion_matrix: ConfusionMatrix };
@@ -86,13 +93,16 @@ export interface Summary {
 
 export interface QueueItem {
   proposal_id: string; anon_code: string; title: string; criterion_id: string; lane: "DEEP_REVIEW" | "ORDINARY";
+  queue_bucket: QueueBucket;
   queue_status: string; reasons: string[]; proposed_level: ComputedLevel; decidable: boolean;
   decision: { decision_type: string; final_level: Level } | null; is_calibration_anchor: boolean | null;
   eval_tag: string | null;
 }
+export type QueueBucket = "ai_flagged" | "human_only" | "ordinary";
 export interface Queue {
   policy: Policy; notice: string; items: QueueItem[];
   counts: { total: number; deep_review: number; ordinary: number; decided: number };
+  bucket_counts: Record<QueueBucket, number>;
 }
 
 export interface SubJudgment {

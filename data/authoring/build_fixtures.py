@@ -1354,6 +1354,13 @@ def main() -> None:
     print(f"artifacts       : {len(artifacts)} ({', '.join(a['id'] + ':' + str(a['word_count']) + 'w/' + str(len(a['sentences'])) + 's' for a in artifacts)})")
     print(f"frozen records  : {len(frozen['records'])}")
     print(f"human-human     : exact={exact:.0%} ordinal alpha={ordinal_alpha(hh):.3f}")
+
+    # Held-out set: references frozen before any live run (see build_heldout.py).
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from build_heldout import write_heldout  # noqa: E402
+    manifest = write_heldout(rubric_sha)
+    print(f"held-out        : {len(manifest['artifacts'])} memos / {manifest['decisions']} decisions, "
+          f"references sha256 {manifest['heldout_human_ratings_sha256'][:12]}… ({manifest['live_run_status']})")
     _ = canonical_json  # re-exported helper used by downstream modules
 
 

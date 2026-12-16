@@ -1,18 +1,20 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
 import AgreementPanel from "@/components/AgreementPanel";
 import DiagnosticProbesCard from "@/components/DiagnosticProbesCard";
-import { DeltaStrip, PageHead, type Delta } from "@/components/Flow";
+import { Container, DeltaStrip, NextNav, PageHead } from "@/components/Flow";
 import PolicyComparisonTable from "@/components/PolicyComparisonTable";
 import PreflightMismatchBanner from "@/components/PreflightMismatchBanner";
-import { ErrorBox, Hash, Loading } from "@/components/ui";
+import { ErrorBox, Hash, Loading, fmt } from "@/components/ui";
 import { api, ApiError, type CaseRef, type Policy, type Summary } from "@/lib/api";
 
-export default function PilotLabPage() {
+function PolicyLab() {
   const router = useRouter();
-  const [policy, setPolicy] = useState<Policy>("B");
+  const params = useSearchParams();
+  const initial = (["A", "B", "C"].includes(params.get("policy") ?? "") ? params.get("policy") : "B") as Policy;
+  const [policy, setPolicy] = useState<Policy>(initial);
   const [data, setData] = useState<Summary | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -20,37 +22,54 @@ export default function PilotLabPage() {
     api.summary(policy).then(setData).catch((e: unknown) => setError(e instanceof ApiError ? e.message : String(e)));
   }, [policy]);
 
+  function select(p: Policy) {
+    setPolicy(p);
+    router.replace(`/lab?policy=${p}`, { scroll: false });
+  }
   function inspect(c: CaseRef, p: Policy) {
-    router.push(`/review?proposal=${encodeURIComponent(c.proposal_id)}&policy=${p}&from=false-clear`);
+    router.push(`/review?proposal=${encodeURIComponent(c.proposal_id)}&policy=${p}&from=false_clear`);
   }
 
   if (error) return <ErrorBox error={error} />;
-  if (!data) return <Loading />;
-
+  if (!data) return <Loading label="Computing policy trade-offs from the stored run…" />;
+  const sel = data.policies.find((p) => p.policy === policy) ?? data.policies[0];
   const base = data.policies.find((p) => p.policy === "A");
-  const sel = data.policies.find((p) => p.policy === policy);
-  const deltas: Delta[] = base && sel ? [
-    { label: "Caught", from: `${base.consequential_disagreements_caught}/${base.consequential_disagreements_total}`, to: `${sel.consequential_disagreements_caught}/${sel.consequential_disagreements_total}`,
-      dir: sel.consequential_disagreements_caught > base.consequential_disagreements_caught ? "up" : "flat", tone: "good" },
-    { label: "Missed", from: String(base.false_clears.length), to: String(sel.false_clears.length),
-      dir: sel.false_clears.length < base.false_clears.length ? "down" : "flat", tone: "good" },
-    { label: "Review load", from: String(base.cases_routed_deep_review), to: String(sel.cases_routed_deep_review),
-      dir: sel.cases_routed_deep_review > base.cases_routed_deep_review ? "up" : "flat", tone: "cost" },
-  ] : [];
+  if (!sel) return <ErrorBox error="No policy data." />;
+  const delta = sel.budget_status.delta_vs_a;
+  const ai = data.agreement.ai_human;
+  const hh = data.agreement.human_human;
 
   return (
-    <div className="space-y-8">
-      <PageHead title="Pick a review policy" sub="An AI drafted grades for 20 student memos. Which of them should a professor re-check?"
-        done="AI graded 20 memos; a second AI checked them blind; two human experts graded them too."
-        now="Compare policies by errors caught vs. memos to re-check."
-        right={<div className="flex gap-4 text-[11px] text-slate-400"><span>{data.run_provenance_label}</span><span>rubric <Hash value={data.run.rubric_sha256} /></span></div>} />
-      {policy !== "A" ? <DeltaStrip caption={`A → ${policy}`} items={deltas} /> : <DeltaStrip caption="Baseline" items={deltas.map(({ from: _f, dir: _d, ...d }) => d)} />}
+    <Container>
+      <PageHead eyebrow="01 · Policy Lab" title="Which AI grades need a professor’s second look?"
+        sub="Ten synthetic memos, twenty AI-scored decisions, one stored run. Switch policies to replay the same run."
+        action={<p className="font-mono text-[11px] text-sumi-400">{data.run_provenance_label} · rubric <Hash value={data.run.rubric_sha256} /></p>} />
+      <DeltaStrip items={[
+        { label: "Deep review load", value: `${sel.cases_routed_deep_review}/${sel.denominator}`,
+          note: `${sel.budget_status.load_pct.toFixed(0)}% · ${sel.budget_status.over_budget ? "over" : "within"} ${sel.budget_status.budget_pct.toFixed(0)}% budget`,
+          tone: sel.budget_status.over_budget ? "cost" : "neutral" },
+        { label: "Consequential caught", value: `${sel.consequential_disagreements_caught}/${sel.consequential_disagreements_total}`,
+          note: delta && policy !== "A" ? `+${delta.extra_catches} vs. Policy A for +${delta.extra_reviews} reviews` : "Baseline policy", tone: "gain" },
+        { label: "Inflationary false clears", value: String(sel.inflationary_false_clears_count),
+          note: base && policy !== "A" ? `Policy A misses ${base.inflationary_false_clears_count}` : "AI cleared it; reference says Does Not Meet",
+          tone: sel.inflationary_false_clears_count ? "risk" : "gain" },
+        { label: "AI vs. human α", value: fmt(ai.krippendorff_alpha_ordinal), note: `Human ceiling ${fmt(hh.krippendorff_alpha_ordinal)}`, tone: "neutral" },
+      ]} />
       <PolicyComparisonTable policies={data.policies} selected={policy} definition={data.consequential_disagreement_definition}
-        onSelect={setPolicy} onInspect={inspect} />
+        onSelect={select} onInspect={inspect} />
+      <p className="-mt-6 max-w-3xl text-[12px] leading-relaxed text-sumi-400">
+        Blind Critic alone: {data.critic.critic_flags} flags, {data.critic.critic_precision_numerator} where the AI truly differed from the
+        reference; caught {data.critic.critic_consequential_caught}/{data.critic.consequential_total} consequential disagreements.
+      </p>
       <AgreementPanel agreement={data.agreement} />
       <DiagnosticProbesCard probes={data.probes} patternRows={data.pattern_counts.rows} patternNote={data.pattern_counts.note}
         patternSource={data.pattern_counts.source} />
       <PreflightMismatchBanner items={data.preflight_mismatches} />
-    </div>
+      <NextNav prev={{ href: "/", label: "Guided walkthrough" }} next={{ href: `/review?policy=${policy}`, label: "Inspect the missed case in Faculty Review" }} />
+    </Container>
   );
+}
+
+export default function LabPage() {
+  return <Suspense fallback={<Loading />}><PolicyLab /></Suspense>;
 }

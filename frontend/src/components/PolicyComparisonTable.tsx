@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, ArrowRight, Info } from "lucide-react";
+import { Info } from "lucide-react";
 import type { CaseRef, Policy, PolicyRow } from "@/lib/api";
 import { pct } from "./ui";
 
@@ -12,78 +12,71 @@ interface Props {
   onInspect: (c: CaseRef, policy: Policy) => void;
 }
 
+const NAMES: Record<Policy, string> = { A: "Deterministic guards only", B: "Guards + blind second check", C: "B + self-consistency" };
+
 export default function PolicyComparisonTable({ policies, selected, definition, onSelect, onInspect }: Props) {
   return (
-    <section className="card" aria-labelledby="policy-h">
-      <div className="card-h flex items-center justify-between">
-        <h2 id="policy-h">Policies</h2>
-        <span className="flex items-center gap-1 text-xs font-normal text-slate-500" title={definition}>
-          <Info className="h-3.5 w-3.5" aria-hidden /> definition
+    <section aria-labelledby="policy-h">
+      <div className="flex items-baseline justify-between gap-4">
+        <h2 id="policy-h" className="font-serif text-xl font-medium">Review policies</h2>
+        <span className="flex items-center gap-1 text-[12px] text-sumi-400" title={definition}>
+          <Info className="h-3.5 w-3.5" aria-hidden /> What counts as consequential
         </span>
       </div>
-      <div className="overflow-x-auto">
-        <table className="w-full">
-          <thead>
+      <div className="mt-4 overflow-x-auto">
+        <table className="w-full min-w-[820px] border-y border-sumi-200">
+          <thead className="border-b border-sumi-200">
             <tr>
-              <th className="th">Policy</th>
-              <th className="th">Review load</th>
-              <th className="th" title={definition}>Caught</th>
-              <th className="th">Precision</th>
-              <th className="th">Missed</th>
+              <th className="th">Review policy</th>
+              <th className="th text-right">Deep review (of 20 decisions)</th>
+              <th className="th text-right">Consequential caught (recall)</th>
+              <th className="th text-right">Precision</th>
+              <th className="th text-right">Inflationary false clears missed</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-sumi-200">
             {policies.map((p) => {
               const isSel = p.policy === selected;
+              const first = p.false_clears[0];
               return (
-                <tr key={p.policy} className={isSel ? "bg-indigo-50/60" : "hover:bg-slate-50"}>
+                <tr key={p.policy} className={isSel ? "bg-washi-50" : ""}>
                   <td className="td w-[34%]">
-                    <label className="flex cursor-pointer items-start gap-2">
-                      <input type="radio" name="policy" className="mt-1 accent-indigo-700" checked={isSel} onChange={() => onSelect(p.policy)} />
+                    <label className="flex cursor-pointer items-start gap-3">
+                      <input type="radio" name="policy" className="mt-1 accent-ai-600" checked={isSel} onChange={() => onSelect(p.policy)} />
                       <span>
-                        <span className="font-semibold">Policy {p.policy}</span>
-                        {p.policy === "B" ? <span className="ml-1 text-xs text-slate-500">(default)</span> : null}
-                        <span className="block text-xs text-slate-500">{p.description}</span>
+                        <span className={`font-medium ${isSel ? "text-sumi-950" : "text-sumi-800"}`}>Policy {p.policy}</span>
+                        <span className="text-sumi-600"> · {NAMES[p.policy]}</span>
+                        <span className="mt-1 block text-[12px] leading-relaxed text-sumi-400">{p.description}</span>
                       </span>
                     </label>
                   </td>
-                  <td className="td">
-                    <div className="font-mono text-sm">{p.cases_routed_deep_review} of {p.denominator}</div>
-                    <div className="mt-1 h-1 w-32 rounded-full bg-slate-100" aria-hidden>
-                      <div className={`h-1 rounded-full ${p.over_flag_budget ? "bg-amber-600" : "bg-indigo-700"}`} style={{ width: `${Math.min(100, p.flag_budget_pct)}%` }} />
+                  <td className="td text-right">
+                    <div className="tabular font-serif text-lg text-sumi-950">{p.cases_routed_deep_review}<span className="text-sumi-400">/{p.denominator}</span></div>
+                    <div className={`text-[12px] ${p.budget_status.over_budget ? "text-kincha-700" : "text-sumi-400"}`}>
+                      {p.budget_status.load_pct.toFixed(0)}% · {p.budget_status.over_budget ? `over ${p.budget_status.budget_pct.toFixed(0)}% budget` : `within ${p.budget_status.budget_pct.toFixed(0)}% budget`}
                     </div>
-                    <div className="mt-1 text-xs text-slate-500">
-                      {p.flag_budget_pct.toFixed(0)}% of items
-                      {p.over_flag_budget ? (
-                        <span className="ml-1 inline-flex items-center gap-0.5 font-medium text-amber-700">
-                          <AlertTriangle className="h-3 w-3" aria-hidden /> over {p.flag_budget_threshold_pct}% budget
-                        </span>
-                      ) : null}
-                    </div>
+                    {p.dominance_note ? <div className="ml-auto mt-1 max-w-[220px] text-[12px] text-kincha-700">Dominated by {p.dominated_by}: {p.dominance_note}</div> : null}
                   </td>
-                  <td className="td font-mono">
-                    {p.consequential_disagreements_caught}/{p.consequential_disagreements_total}
-                    <span className="ml-1 text-slate-500">({pct(p.recall)})</span>
+                  <td className="td text-right">
+                    <div className="tabular font-serif text-lg text-sumi-950">{p.consequential_disagreements_caught}<span className="text-sumi-400">/{p.consequential_disagreements_total}</span></div>
+                    <div className="text-[12px] text-sumi-400">{pct(p.recall)}</div>
                   </td>
-                  <td className="td font-mono">
-                    {p.precision_numerator}/{p.cases_routed_deep_review}
-                    <span className="ml-1 text-slate-500">({pct(p.precision)})</span>
+                  <td className="td text-right">
+                    <div className="tabular font-serif text-lg text-sumi-950">{p.precision_numerator}<span className="text-sumi-400">/{p.cases_routed_deep_review}</span></div>
+                    <div className="text-[12px] text-sumi-400">{pct(p.precision)}</div>
                   </td>
-                  <td className="td">
-                    {p.false_clears.length === 0 ? (
-                      <span className="text-sm text-emerald-700">none</span>
+                  <td className="td text-right">
+                    {p.inflationary_false_clears_count === 0 || !first ? (
+                      <span className="text-[13px] text-matcha-700">None</span>
                     ) : (
-                      <div className="flex flex-col items-start gap-1">
-                        {p.false_clears.map((c, i) => (
-                          <button key={c.proposal_id} type="button" onClick={() => onInspect(c, p.policy)}
-                            className={`inline-flex items-center gap-1 rounded-sm px-2.5 py-1 text-xs ${i === 0 ? "bg-rose-700 text-white hover:bg-rose-800" : "bg-rose-50 text-rose-800 ring-1 ring-inset ring-rose-200 hover:bg-rose-100"}`}>
-                            {i === 0 ? `Inspect` : `${c.anon_code} ${c.criterion_id}`}
-                            {i === 0 ? <span className="font-normal opacity-80">{c.anon_code} {c.criterion_id}</span> : null}
-                            <ArrowRight className="h-3 w-3" aria-hidden />
-                          </button>
-                        ))}
-                      </div>
+                      <button type="button" onClick={() => onInspect(first, p.policy)}
+                        className="text-[13px] font-medium text-shu-600 underline decoration-shu-600/40 underline-offset-4 hover:decoration-shu-600">
+                        {p.inflationary_false_clears_count} missed — Inspect {first.anon_code} <span className="whitespace-nowrap">{first.criterion_id} →</span>
+                      </button>
                     )}
+                    {p.false_clears.length > 1 ? (
+                      <div className="mt-1 font-mono text-[11px] text-sumi-400">{p.false_clears.slice(1).map((c) => `${c.anon_code} ${c.criterion_id}`).join(" · ")}</div>
+                    ) : null}
                   </td>
                 </tr>
               );

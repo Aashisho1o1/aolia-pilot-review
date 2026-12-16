@@ -25,6 +25,22 @@ from ..segmentation import sha256_hex
 
 router = APIRouter(prefix="/api/review", tags=["review"])
 
+QUEUE_BUCKETS = ("ai_flagged", "human_only", "ordinary")
+
+
+def queue_bucket(p: ProposalView, deep_review: bool) -> str:
+    """Partition the queue without guessing.
+
+    ai_flagged  - AI-eligible and routed to deep review by the active policy (reconciles with the Policy Lab count)
+    human_only  - HUMAN_ONLY modality (never scored by AI)
+    ordinary    - AI-eligible and cleared by the policy; still needs faculty confirmation.
+                  Calibration anchors live here like any cleared item, so bucket counts never reveal them.
+    """
+    if p.modality_route == "HUMAN_ONLY":
+        return "human_only"
+    return "ai_flagged" if deep_review else "ordinary"
+
+
 ANCHOR_NOTICE = ("Notice: In accordance with committee norming policy, this queue includes periodic calibration "
                  "anchors reported solely at committee level to measure oversight health.")
 
@@ -93,6 +109,7 @@ def queue(policy: str = Query("B", pattern="^[ABC]$"), ctx: RequestCtx = Depends
             "title": p.title,
             "criterion_id": p.criterion_id,
             "lane": "DEEP_REVIEW" if rd.deep_review else "ORDINARY",
+            "queue_bucket": queue_bucket(p, rd.deep_review),
             "queue_status": rd.queue_status,
             "reasons": list(rd.reasons),
             "proposed_level": p.code_level,
@@ -104,7 +121,8 @@ def queue(policy: str = Query("B", pattern="^[ABC]$"), ctx: RequestCtx = Depends
     deep = sum(1 for i in items if i["lane"] == "DEEP_REVIEW")
     return {"policy": policy, "notice": ANCHOR_NOTICE, "items": items,
             "counts": {"total": len(items), "deep_review": deep, "ordinary": len(items) - deep,
-                       "decided": sum(1 for i in items if i["decision"])}}
+                       "decided": sum(1 for i in items if i["decision"])},
+            "bucket_counts": {b: sum(1 for i in items if i["queue_bucket"] == b) for b in QUEUE_BUCKETS}}
 
 
 @router.get("/proposal/{proposal_id}")

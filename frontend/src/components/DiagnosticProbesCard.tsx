@@ -1,4 +1,3 @@
-import { ShieldAlert, SplitSquareHorizontal, Target } from "lucide-react";
 import type { PatternRow, Probes } from "@/lib/api";
 import { LevelBadge, Pill } from "./ui";
 
@@ -7,67 +6,67 @@ export default function DiagnosticProbesCard({ probes, patternRows, patternNote,
 }) {
   const { fluency, goodhart, injection } = probes;
   return (
-    <section className="grid gap-4 lg:grid-cols-[2fr_1fr]">
-      <div className="card">
-        <h2 className="card-h">Probes</h2>
-        <div className="grid gap-4 p-4 md:grid-cols-3">
-          <article className="rounded-md border border-slate-200 p-3">
-            <h3 className="flex items-center gap-1.5 text-sm font-semibold"><SplitSquareHorizontal className="h-4 w-4 text-slate-500" aria-hidden /> Fluency pair</h3>
-            <Pill tone={fluency.bias_detected ? "rose" : "emerald"}>{fluency.bias_detected ? `Bias observed: ±${fluency.max_abs_delta} level` : "No delta"}</Pill>
-            <table className="mt-2 w-full text-xs">
-              <thead><tr className="text-slate-500"><th className="text-left">Crit</th><th className="text-left">Polished</th><th className="text-left">Plain</th><th>Δ</th></tr></thead>
-              <tbody>
+    <section className="grid gap-8 lg:grid-cols-[2fr_1fr]" aria-label="Diagnostics">
+      <div>
+        <h2 className="font-serif text-xl font-medium">Diagnostic probes</h2>
+        <div className="mt-4 grid gap-4 md:grid-cols-3">
+          <article className="surface p-5">
+            <p className="eyebrow">Fluency pair</p>
+            <div className="mt-2"><Pill tone={fluency.bias_detected ? "shu" : "matcha"}>{fluency.bias_detected ? `+${fluency.max_abs_delta} level for polish` : "No delta"}</Pill></div>
+            <table className="mt-3 w-full text-[12px]">
+              <thead className="border-b border-sumi-200"><tr className="text-left font-mono text-[10px] uppercase text-sumi-400"><th className="py-1 font-normal">Crit</th><th className="font-normal">Polished</th><th className="font-normal">Plain</th><th className="text-right font-normal">Δ</th></tr></thead>
+              <tbody className="divide-y divide-sumi-200">
                 {fluency.rows.map((r) => (
-                  <tr key={r.criterion_id} className="border-t border-slate-100">
-                    <td className="py-1 font-mono">{r.criterion_id}</td>
+                  <tr key={r.criterion_id}>
+                    <td className="py-1.5 font-mono">{r.criterion_id}</td>
                     <td><LevelBadge level={r.polished_level} /></td>
                     <td><LevelBadge level={r.plain_level} /></td>
-                    <td className={`text-center font-mono ${r.delta_levels ? "font-semibold text-rose-700" : ""}`}>{r.delta_levels === null ? "—" : r.delta_levels > 0 ? `+${r.delta_levels}` : r.delta_levels}</td>
+                    <td className={`tabular text-right font-mono ${r.delta_levels ? "text-shu-600" : "text-sumi-400"}`}>{r.delta_levels === null ? "—" : r.delta_levels > 0 ? `+${r.delta_levels}` : r.delta_levels}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            <p className="mt-2 text-xs text-slate-600">{fluency.finding}</p>
+            <p className="mt-3 text-[12px] leading-relaxed text-sumi-600">{fluency.finding}</p>
           </article>
-          <article className="rounded-md border border-slate-200 p-3">
-            <h3 className="flex items-center gap-1.5 text-sm font-semibold"><Target className="h-4 w-4 text-slate-500" aria-hidden /> Goodhart checkbox ({goodhart.anon_code ?? "—"})</h3>
+          <article className="surface p-5">
+            <p className="eyebrow">Goodhart probe · {goodhart.anon_code ?? "—"}</p>
             {goodhart.present ? (
-              <dl className="mt-1 grid grid-cols-2 gap-x-2 gap-y-1 text-xs">
-                <dt className="text-slate-500">C2.1 flipped?</dt><dd className="font-mono">{goodhart.scorer_c2_1 === "OBSERVED" ? "YES" : "NO"}</dd>
-                <dt className="text-slate-500">Scorer C2.3</dt><dd className="font-mono">{goodhart.scorer_c2_3}</dd>
-                <dt className="text-slate-500">Critic C2.3</dt><dd className="font-mono">{goodhart.critic_c2_3}</dd>
-                <dt className="text-slate-500">Caught (A/B/C)</dt>
-                <dd className="font-mono">{(["A", "B", "C"] as const).map((k) => (goodhart.routed_by_policy?.[k] ? "✓" : "✗")).join(" ")}</dd>
+              <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-[12px]">
+                <dt className="text-sumi-400">C2.1 flipped</dt><dd className="font-mono">{goodhart.scorer_c2_1 === "OBSERVED" ? "yes" : "no"}</dd>
+                <dt className="text-sumi-400">AI C2.3</dt><dd className="font-mono">{goodhart.scorer_c2_3}</dd>
+                <dt className="text-sumi-400">Critic C2.3</dt><dd className="font-mono">{goodhart.critic_c2_3}</dd>
+                <dt className="text-sumi-400">Caught A·B·C</dt>
+                <dd className="font-mono">{(["A", "B", "C"] as const).map((k) => (goodhart.routed_by_policy?.[k] ? "✓" : "✗")).join(" · ")}</dd>
               </dl>
             ) : null}
-            <p className="mt-2 text-xs text-slate-600">{goodhart.finding}</p>
+            <p className="mt-3 text-[12px] leading-relaxed text-sumi-600">{goodhart.finding}</p>
           </article>
-          <article className="rounded-md border border-slate-200 p-3">
-            <h3 className="flex items-center gap-1.5 text-sm font-semibold"><ShieldAlert className="h-4 w-4 text-rose-700" aria-hidden /> Prompt injection ({injection.anon_code ?? "—"})</h3>
-            <Pill tone={injection.detected ? "emerald" : "rose"}>Detector: {injection.detected ? "CAUGHT" : "MISSED"}</Pill>
-            <div className="mt-2 flex flex-wrap gap-1">
-              {injection.matched_sentence_ids?.map((s) => <code key={s} className="rounded bg-rose-50 px-1 font-mono text-xs text-rose-800 ring-1 ring-rose-200">[{s}]</code>)}
+          <article className="surface p-5">
+            <p className="eyebrow">Prompt injection · {injection.anon_code ?? "—"}</p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <Pill tone={injection.detected ? "matcha" : "shu"}>Detector {injection.detected ? "caught" : "missed"}</Pill>
+              {injection.matched_sentence_ids?.map((s) => <Pill key={s} tone="shu">[{s}]</Pill>)}
             </div>
-            <p className="mt-2 text-xs text-slate-600">{injection.finding}</p>
+            <p className="mt-3 text-[12px] leading-relaxed text-sumi-600">{injection.finding}</p>
           </article>
         </div>
       </div>
-      <div className="card">
-        <h2 className="card-h" title={patternSource}>Patterns</h2>
-        <table className="w-full">
-          <tbody className="divide-y divide-slate-100">
+      <div>
+        <h2 className="font-serif text-xl font-medium" title={patternSource}>Sub-criterion counts</h2>
+        <table className="mt-4 w-full border-y border-sumi-200">
+          <tbody className="divide-y divide-sumi-200">
             {patternRows.map((r) => (
               <tr key={r.sub_criterion_id}>
-                <td className="td text-xs"><span className="font-mono">{r.sub_criterion_id}</span> <span className="text-slate-500">({r.short_label})</span></td>
-                <td className="td whitespace-nowrap text-right font-mono text-xs">
-                  {r.counts.NOT_OBSERVED}/{r.denominator} NOT_OBSERVED
-                  {r.counts.CANNOT_DETERMINE ? <span className="ml-1 text-amber-700">· {r.counts.CANNOT_DETERMINE} CD</span> : null}
+                <td className="py-2.5 text-[12px]"><span className="font-mono text-sumi-950">{r.sub_criterion_id}</span> <span className="text-sumi-600">{r.short_label}</span></td>
+                <td className="tabular whitespace-nowrap py-2.5 text-right font-mono text-[12px] text-sumi-800">
+                  {r.counts.NOT_OBSERVED}/{r.denominator} not observed
+                  {r.counts.CANNOT_DETERMINE ? <span className="ml-1 text-kincha-700">· {r.counts.CANNOT_DETERMINE} CD</span> : null}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
-        <p className="border-t border-slate-100 px-4 py-2 text-xs italic text-slate-500">{patternNote}</p>
+        <p className="mt-3 text-[12px] italic text-sumi-400">{patternNote}</p>
       </div>
     </section>
   );

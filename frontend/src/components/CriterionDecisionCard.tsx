@@ -1,19 +1,16 @@
 "use client";
 
-import { ChevronDown, ChevronRight, Eye, Lock, ShieldCheck } from "lucide-react";
-import { useState } from "react";
+import { Lock } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import {
   api, ApiError, LEVEL_SHORT, newIdempotencyKey,
-  type Decision, type DecisionResponse, type Level, type ProposalDetail, type Reference, type SubJudgment,
+  type AnchorReveal, type Decision, type DecisionResponse, type Level, type ProposalDetail, type Reference, type SubJudgment,
 } from "@/lib/api";
+import AnchorRevealBanner from "./AnchorRevealBanner";
 import { Hash, LevelBadge, Pill, StatusChip } from "./ui";
 
-const VERDICT_TONE: Record<string, string> = {
-  OBSERVED: "bg-emerald-50 text-emerald-800 ring-emerald-200",
-  NOT_OBSERVED: "bg-slate-100 text-slate-700 ring-slate-300",
-  CANNOT_DETERMINE: "bg-amber-50 text-amber-800 ring-amber-200",
-};
-const ENT_TONE: Record<string, string> = { YES: "text-emerald-700", PARTIAL: "text-amber-700", NO: "text-rose-700", ERROR: "text-rose-700" };
+const VERDICT_TONE: Record<string, string> = { OBSERVED: "text-matcha-700", NOT_OBSERVED: "text-sumi-600", CANNOT_DETERMINE: "text-kincha-700" };
+const ENT_TONE: Record<string, string> = { YES: "matcha", PARTIAL: "kincha", NO: "shu", ERROR: "shu" };
 const LEVELS: Level[] = ["DOES_NOT_MEET", "MEETS", "EXCEEDS"];
 
 interface Props {
@@ -21,58 +18,43 @@ interface Props {
   selectedSub: string | null;
   onSelectSub: (sub: SubJudgment | null) => void;
   revealed: boolean;
-  onReveal: () => void;
+  setRevealed: (v: boolean) => void;
   activeSeconds: number;
+  reveal: AnchorReveal | null;
   onSubmitted: (r: DecisionResponse) => void;
 }
 
-function SubRow({ sj, label, entail, active, onClick }: {
-  sj: SubJudgment; label: string; entail?: { result: string; note: string }; active: boolean; onClick: () => void;
-}) {
+function Card({ eyebrow, children, right }: { eyebrow: string; children: ReactNode; right?: ReactNode }) {
   return (
-    <button type="button" onClick={onClick}
-      className={`w-full rounded-md border p-2.5 text-left transition ${active ? "border-indigo-400 bg-indigo-50/60" : "border-slate-200 hover:border-slate-300"}`}>
-      <div className="flex flex-wrap items-center gap-2">
-        <code className="font-mono text-xs font-semibold">{sj.sub_criterion_id}</code>
-        <span className="text-xs text-slate-600">{label}</span>
-        <span className={`ml-auto rounded px-1.5 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${VERDICT_TONE[sj.verdict]}`}>{sj.verdict}</span>
-      </div>
-      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
-        {sj.cited_sentence_ids.map((s) => <code key={s} className="rounded bg-indigo-50 px-1 font-mono text-indigo-800 ring-1 ring-indigo-200">[{s}]</code>)}
-        {sj.verdict === "NOT_OBSERVED" ? <span className="text-slate-500">examined {sj.sections_examined.join(", ")}</span> : null}
-        {sj.evidence_type === "HOLISTIC" ? <Pill tone="amber">HOLISTIC → faculty</Pill> : null}
-        {entail ? <span className={`font-medium ${ENT_TONE[entail.result]}`} title={entail.note}>Entailment: {entail.result}</span> : null}
-      </div>
-      <p className="mt-1 text-xs text-slate-600">{sj.rationale}</p>
-    </button>
+    <section className="surface p-5">
+      <div className="flex items-center justify-between gap-3"><p className="eyebrow">{eyebrow}</p>{right}</div>
+      <div className="mt-3">{children}</div>
+    </section>
   );
 }
 
-export default function CriterionDecisionCard({ detail, selectedSub, onSelectSub, revealed, onReveal, activeSeconds, onSubmitted }: Props) {
+export default function CriterionDecisionCard({ detail, selectedSub, onSelectSub, revealed, setRevealed, activeSeconds, reveal, onSubmitted }: Props) {
   const { criterion, scorer, critic } = detail;
   const labels = Object.fromEntries(criterion.sub_criteria.map((s) => [s.sub_criterion_id, s.short_label]));
   const entail = Object.fromEntries(detail.entailment.map((e) => [e.sub_criterion_id, e]));
-  const [showCritic, setShowCritic] = useState(false);
-  const [refOpen, setRefOpen] = useState(false);
   const [reference, setReference] = useState<Reference | null>(null);
   const [refError, setRefError] = useState<string | null>(null);
-  const [mode, setMode] = useState<"CONFIRMED" | "OVERRIDDEN">(scorer.computed_level === "NEEDS_HUMAN" ? "OVERRIDDEN" : "CONFIRMED");
+  const canConfirm = scorer.computed_level !== "NEEDS_HUMAN";
+  const [mode, setMode] = useState<"CONFIRMED" | "OVERRIDDEN">(canConfirm ? "CONFIRMED" : "OVERRIDDEN");
   const [level, setLevel] = useState<Level | "">("");
-  const [reason, setReason] = useState<string>("");
+  const [reason, setReason] = useState("");
   const [rationale, setRationale] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [conflictDecision, setConflictDecision] = useState<Decision | null>(null);
+  const [conflict, setConflict] = useState<Decision | null>(null);
+  const [eventRef, setEventRef] = useState<{ seq: number; hash: string } | null>(null);
   const [idemKey] = useState(newIdempotencyKey);
 
-  async function openReference() {
-    setRefOpen((o) => !o);
-    if (!reference && !refOpen) {
-      try { setReference(await api.reference(detail.proposal_id)); } catch (e) { setRefError(e instanceof ApiError ? e.message : String(e)); }
-    }
+  async function loadReference() {
+    if (reference) return;
+    try { setReference(await api.reference(detail.proposal_id)); } catch (e) { setRefError(e instanceof ApiError ? e.message : String(e)); }
   }
 
-  const canConfirm = scorer.computed_level !== "NEEDS_HUMAN";
   const overrideValid = level !== "" && level !== scorer.computed_level && rationale.trim().length >= 10;
   const valid = reason !== "" && (mode === "CONFIRMED" ? canConfirm : overrideValid);
 
@@ -84,179 +66,170 @@ export default function CriterionDecisionCard({ detail, selectedSub, onSelectSub
         reason_code: reason, rationale, review_duration_sec: activeSeconds, idempotency_key: idemKey,
         expected_proposal_version: detail.version,
       });
+      const ev = r.audit_events.find((e) => e.action.startsWith("FACULTY_")) ?? r.audit_events[0];
+      if (ev) setEventRef({ seq: ev.seq, hash: ev.event_hash });
       onSubmitted(r);
     } catch (e) {
       if (e instanceof ApiError) {
         setFormError(`${e.status} ${e.detail.code ?? ""}: ${e.message}`);
-        if (e.status === 409 && e.detail.recorded_decision) setConflictDecision(e.detail.recorded_decision);
+        if (e.status === 409 && e.detail.recorded_decision) setConflict(e.detail.recorded_decision);
       } else setFormError(String(e));
     } finally { setSubmitting(false); }
   }
 
-  const recorded = detail.decision ?? conflictDecision;
+  const recorded = detail.decision ?? conflict;
+  const humanOnly = detail.modality_route === "HUMAN_ONLY";
+
+  const blindToggle = humanOnly ? null : (
+    <button type="button" role="switch" aria-checked={!revealed} onClick={() => setRevealed(!revealed)}
+      className="flex items-center gap-2 text-[12px] text-sumi-600">
+      Blind-first
+      <span className={`relative h-4 w-7 rounded-full transition-colors ${!revealed ? "bg-ai-600" : "bg-sumi-300"}`}>
+        <span className={`absolute top-0.5 h-3 w-3 rounded-full bg-washi-50 transition-all ${!revealed ? "left-[14px]" : "left-0.5"}`} />
+      </span>
+    </button>
+  );
 
   return (
-    <div className="space-y-3">
-      <div className="card p-4">
+    <div className="space-y-4">
+      {/* Card 1 — evidence & code-computed level */}
+      <Card eyebrow={`${criterion.criterion_id} · Evidence & code-computed level`} right={blindToggle}>
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-lg">{criterion.criterion_id} · {criterion.title}</h2>
+          <h2 className="font-serif text-lg font-medium">{criterion.title}</h2>
           <StatusChip status={detail.routing.deep_review ? detail.routing.queue_status : "ORDINARY"} />
-          {detail.routing.reasons.map((r) => <code key={r} className="font-mono text-[10px] text-slate-500">{r}</code>)}
         </div>
-        <dl className="mt-2 grid gap-1 text-xs text-slate-600 sm:grid-cols-3">
-          {LEVELS.map((l) => (
-            <div key={l} className="rounded border border-slate-100 bg-slate-50 p-2"><dt className="font-semibold text-slate-700">{LEVEL_SHORT[l]}</dt><dd>{criterion.level_descriptors[l]}</dd></div>
-          ))}
-        </dl>
-        {criterion.instrument_provenance_note ? (
-          <p className="mt-2 text-[11px] text-slate-500"><span className="font-medium">Provenance:</span> {criterion.instrument_provenance_note.text}</p>
-        ) : null}
-      </div>
-
-      {detail.modality_route === "HUMAN_ONLY" ? (
-        <div className="card p-4 text-sm">
-          <Pill tone="slate">HUMAN_ONLY · no model call made</Pill>
-          <p className="mt-2">{detail.preflight_note}</p>
-        </div>
-      ) : !revealed ? (
-        <div className="card p-4">
-          <p className="text-sm text-slate-700">Read the memo first. AI evidence stays hidden.</p>
-          <ul className="mt-2 space-y-1 text-xs text-slate-600">
-            {criterion.sub_criteria.map((s) => <li key={s.sub_criterion_id}><code className="font-mono font-semibold">{s.sub_criterion_id}</code> [{s.role === "REQUIRED" ? "required" : "exceeds"}] {s.text}</li>)}
-          </ul>
-          <button type="button" className="btn-primary mt-3" onClick={onReveal}><Eye className="h-4 w-4" aria-hidden /> Reveal AI Evidence Proposal</button>
-        </div>
-      ) : (
-        <>
-          <div className="card p-4">
-            <div className="mb-2 flex items-center justify-between">
-              <h3 className="text-sm font-semibold">{showCritic ? "Blind Critic observations" : "Scorer observations"} <span className="font-normal text-slate-500">(click to locate evidence)</span></h3>
-              <button type="button" className="text-xs text-indigo-700 hover:underline" onClick={() => setShowCritic((v) => !v)}>
-                {showCritic ? "Show Scorer" : "Compare Blind Critic"}
-              </button>
-            </div>
-            <div className="space-y-2">
-              {(showCritic ? critic?.sub_judgments ?? [] : scorer.sub_judgments).map((sj) => (
-                <SubRow key={sj.sub_criterion_id} sj={sj} label={labels[sj.sub_criterion_id] ?? ""} entail={showCritic ? undefined : entail[sj.sub_criterion_id]}
-                  active={selectedSub === sj.sub_criterion_id} onClick={() => onSelectSub(selectedSub === sj.sub_criterion_id ? null : sj)} />
+        {humanOnly ? (
+          <div className="mt-3 text-[13px] text-sumi-600"><Pill>HUMAN_ONLY · no model call made</Pill><p className="mt-2">{detail.preflight_note}</p></div>
+        ) : !revealed ? (
+          <div className="mt-3">
+            <p className="text-[13px] text-sumi-600">Blind-first: read the memo against these sub-criteria before seeing the AI’s evidence.</p>
+            <ul className="mt-3 divide-y divide-sumi-200 border-y border-sumi-200 text-[13px]">
+              {criterion.sub_criteria.map((s) => (
+                <li key={s.sub_criterion_id} className="py-2">
+                  <span className="font-mono text-[12px] text-sumi-950">{s.sub_criterion_id}</span>
+                  <span className="ml-2 font-mono text-[10px] uppercase text-sumi-400">{s.role === "REQUIRED" ? "required" : "exceeds"}</span>
+                  <p className="mt-0.5 text-sumi-600">{s.text}</p>
+                </li>
               ))}
-            </div>
-            {scorer.attempt_log.length > 1 ? (
-              <p className="mt-2 text-[11px] text-slate-500">Output validation: {scorer.attempt_log.map((a) => `attempt ${a.attempt} ${a.result}${a.error ? ` (${a.error})` : ""}`).join(" → ")}</p>
-            ) : null}
+            </ul>
+            <button type="button" className="btn-quiet mt-4" onClick={() => setRevealed(true)}>Reveal AI evidence</button>
           </div>
+        ) : (
+          <>
+            <dl className="mt-4 grid grid-cols-3 gap-4 border-y border-sumi-200 py-3">
+              <div><dt className="eyebrow">Proposed</dt><dd className="mt-1"><LevelBadge level={scorer.computed_level} /></dd>
+                <dd className="mt-1 font-mono text-[10px] text-sumi-400">{criterion.level_rule?.rule_id} · <Hash value={detail.rubric.sha256} n={6} /></dd></div>
+              <div><dt className="eyebrow">Blind Critic</dt><dd className="mt-1"><LevelBadge level={critic?.computed_level} /></dd>
+                {critic?.computed_level && critic.computed_level !== scorer.computed_level ? <dd className="mt-1 text-[11px] text-ai-600">Disagrees</dd> : null}</div>
+              <div><dt className="eyebrow">k = 3</dt>
+                <dd className={`mt-1 font-mono text-[12px] ${scorer.self_consistent ? "text-matcha-700" : "text-kincha-700"}`}>{scorer.k3_agreement} {scorer.self_consistent ? "consistent" : "split"}</dd></div>
+            </dl>
+            <details className="mt-2 text-[12px]">
+              <summary className="cursor-pointer text-sumi-400 hover:text-sumi-800">Rule trace (computed in Python)</summary>
+              <p className="mt-1 font-mono text-[11px] leading-relaxed text-sumi-600">{scorer.rule_trace}</p>
+            </details>
+            <ul className="mt-3 divide-y divide-sumi-200 border-y border-sumi-200">
+              {scorer.sub_judgments.map((sj) => {
+                const active = selectedSub === sj.sub_criterion_id;
+                const e = entail[sj.sub_criterion_id];
+                return (
+                  <li key={sj.sub_criterion_id}>
+                    <button type="button" onClick={() => onSelectSub(active ? null : sj)} aria-pressed={active}
+                      className={`w-full px-2 py-2.5 text-left transition-colors ${active ? "bg-ai-50" : "hover:bg-washi-200"}`}>
+                      <div className="flex flex-wrap items-center gap-2 text-[13px]">
+                        <span className="font-mono text-[12px] text-sumi-950">{sj.sub_criterion_id}</span>
+                        <span className="text-sumi-600">{labels[sj.sub_criterion_id]}</span>
+                        <span className={`ml-auto font-mono text-[11px] ${VERDICT_TONE[sj.verdict]}`}>{sj.verdict}</span>
+                      </div>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                        {sj.cited_sentence_ids.map((s) => <span key={s} className="chip border-ai-600/40 bg-ai-50 text-ai-700">[{s}]</span>)}
+                        {sj.verdict === "NOT_OBSERVED" ? <span className="font-mono text-[11px] text-sumi-400">examined {sj.sections_examined.join(", ")}</span> : null}
+                        {sj.evidence_type === "HOLISTIC" ? <Pill tone="kincha">HOLISTIC → faculty</Pill> : null}
+                        {e ? <span title={e.note}><Pill tone={ENT_TONE[e.result] as "matcha" | "kincha" | "shu"}>{e.result}</Pill></span> : null}
+                      </div>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
+      </Card>
 
-          <div className="card grid gap-3 p-4 sm:grid-cols-3">
-            <div>
-              <p className="text-[11px] uppercase tracking-wide text-slate-500">Proposed level</p>
-              <LevelBadge level={scorer.computed_level} />
-              <p className="mt-1 text-[11px] text-slate-500">Computed by {criterion.level_rule?.rule_id} · rubric <Hash value={detail.rubric.sha256} n={6} /></p>
-            </div>
-            <div>
-              <p className="text-[11px] uppercase tracking-wide text-slate-500">Blind Critic level</p>
-              <LevelBadge level={critic?.computed_level} />
-              {critic?.computed_level && critic.computed_level !== scorer.computed_level ? <p className="mt-1 text-[11px] font-medium text-indigo-700">Disagrees with Scorer</p> : null}
-            </div>
-            <div>
-              <p className="text-[11px] uppercase tracking-wide text-slate-500">k=3 self-consistency</p>
-              <p className={`font-mono text-sm ${scorer.self_consistent ? "" : "font-semibold text-amber-700"}`}>
-                {scorer.k3_agreement} {scorer.self_consistent ? "agree" : "split"}
-              </p>
-              <p className="text-[11px] text-slate-500">{scorer.k3_levels.map((l) => LEVEL_SHORT[l]).join(" / ")}</p>
-            </div>
-            <p className="col-span-full font-mono text-[11px] text-slate-500">{scorer.rule_trace}</p>
-          </div>
-
+      {/* Card 2 — boundary question & optional logged reference */}
+      {!humanOnly && revealed ? (
+        <Card eyebrow="Boundary question">
           {scorer.nearest_alternative_level ? (
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
-              <p className="font-semibold">Why not {LEVEL_SHORT[scorer.nearest_alternative_level]}?</p>
-              <p className="text-slate-700">{scorer.what_would_change_it}</p>
-              {criterion.boundary_examples.map((b) => (
-                <div key={b.sub_criterion_id} className="mt-2 grid gap-2 text-xs sm:grid-cols-2">
-                  <p className="rounded border border-rose-100 bg-white p-2"><span className="font-semibold text-rose-700">{b.sub_criterion_id} not met:</span> {b.does_not_meet_side}</p>
-                  <p className="rounded border border-emerald-100 bg-white p-2"><span className="font-semibold text-emerald-700">{b.sub_criterion_id} met:</span> {b.meets_side}</p>
-                </div>
+            <>
+              <p className="font-serif text-[15px] text-sumi-950">Why not {LEVEL_SHORT[scorer.nearest_alternative_level]}?</p>
+              <p className="mt-1 text-[13px] leading-relaxed text-sumi-600">{scorer.what_would_change_it}</p>
+            </>
+          ) : <p className="text-[13px] text-sumi-400">No boundary note for this proposal.</p>}
+          <details className="mt-4 border-t border-sumi-200 pt-3 text-[13px]" onToggle={(e) => { if ((e.target as HTMLDetailsElement).open) void loadReference(); }}>
+            <summary className="cursor-pointer text-ai-600 hover:text-ai-700">Compare against frozen reference (logs disclosure)</summary>
+            <div className="mt-3">
+              {refError ? <p className="text-shu-600">{refError}</p> : !reference ? <p className="font-mono text-[12px] text-sumi-400">Loading…</p> : (
+                <>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <LevelBadge level={reference.adjudicated_level} />
+                    {reference.rater_a_level ? <span className="font-mono text-[11px] text-sumi-400">A {LEVEL_SHORT[reference.rater_a_level]} · B {LEVEL_SHORT[reference.rater_b_level ?? ""]}</span> : null}
+                    <Pill tone="kincha">{reference.provenance_label}</Pill>
+                  </div>
+                  <p className="mt-2 leading-relaxed text-sumi-800">{reference.rationale}</p>
+                </>
+              )}
+              <p className="mt-2 text-[11px] text-sumi-400">{detail.reference_comparison.note}</p>
+            </div>
+          </details>
+        </Card>
+      ) : null}
+
+      {reveal ? <AnchorRevealBanner reveal={reveal} /> : null}
+
+      {/* Card 3 — faculty decision (one item at a time; no bulk approval exists) */}
+      {humanOnly ? null : recorded ? (
+        <Card eyebrow="Recorded decision · immutable" right={<Lock className="h-3.5 w-3.5 text-sumi-400" aria-hidden />}>
+          <div className="flex flex-wrap items-center gap-2 text-[13px]">
+            <span className="font-mono text-[12px] text-sumi-950">{recorded.decision_type}</span>
+            <LevelBadge level={recorded.final_level} />
+            <span className="chip border-sumi-300 text-sumi-600">{recorded.reason_code}</span>
+          </div>
+          {recorded.rationale ? <p className="mt-2 text-[13px] leading-relaxed text-sumi-800">{recorded.rationale}</p> : null}
+          <p className="mt-2 font-mono text-[11px] text-sumi-400">
+            {recorded.reviewer_user_id} · {recorded.decided_at} · {recorded.review_duration_sec}s active
+            {eventRef ? ` · ledger seq ${eventRef.seq} · ${eventRef.hash.slice(0, 8)}` : ""}
+          </p>
+          {formError ? <p className="mt-2 text-[12px] text-shu-600">{formError}</p> : null}
+        </Card>
+      ) : (
+        <Card eyebrow="Faculty decision" right={<span className="font-mono text-[11px] text-sumi-400" title="Transparency metadata only; never used to evaluate reviewers">{activeSeconds}s active</span>}>
+          <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (valid) void submit(); }}>
+            <div role="radiogroup" aria-label="Action" className="inline-flex border border-sumi-300">
+              {([["CONFIRMED", "Confirm proposal"], ["OVERRIDDEN", "Override level"]] as const).map(([v, l], i) => (
+                <button key={v} type="button" role="radio" aria-checked={mode === v} disabled={v === "CONFIRMED" && !canConfirm} onClick={() => setMode(v)}
+                  className={`px-3.5 py-1.5 text-[13px] transition-colors disabled:opacity-40 ${i ? "border-l border-sumi-300" : ""} ${mode === v ? "bg-sumi-950 text-washi-50" : "bg-washi-50 text-sumi-800 hover:bg-washi-200"}`}>{l}</button>
               ))}
             </div>
-          ) : null}
-
-          <div className="card">
-            <button type="button" className="flex w-full items-center gap-1.5 px-4 py-2.5 text-left text-sm font-semibold" onClick={openReference} aria-expanded={refOpen}>
-              {refOpen ? <ChevronDown className="h-4 w-4" aria-hidden /> : <ChevronRight className="h-4 w-4" aria-hidden />}
-              Reference comparison (eval mode)
-              <span className="ml-auto text-[11px] font-normal text-slate-500">Opening is logged to the ledger</span>
-            </button>
-            {refOpen ? (
-              <div className="border-t border-slate-100 px-4 py-3 text-sm">
-                {refError ? <p className="text-rose-700">{refError}</p> : !reference ? <p className="text-slate-500">Loading…</p> : (
-                  <>
-                    <div className="flex flex-wrap items-center gap-3">
-                      <span>Blind human reference <LevelBadge level={reference.adjudicated_level} /></span>
-                      {reference.rater_a_level ? <span className="text-xs text-slate-500">Rater A {LEVEL_SHORT[reference.rater_a_level]} · Rater B {LEVEL_SHORT[reference.rater_b_level ?? ""]}</span> : null}
-                      <Pill tone="amber">{reference.provenance_label}</Pill>
-                    </div>
-                    <p className="mt-2 text-slate-700">{reference.rationale}</p>
-                  </>
-                )}
-                <p className="mt-2 text-[11px] text-slate-500">{detail.reference_comparison.note}</p>
-              </div>
+            {mode === "OVERRIDDEN" ? (
+              <select aria-label="Override level" className="block w-full border border-sumi-300 bg-washi-50 px-2 py-1.5 text-[13px]" value={level} onChange={(e) => setLevel(e.target.value as Level)}>
+                <option value="">Select level…</option>
+                {LEVELS.filter((l) => l !== scorer.computed_level).map((l) => <option key={l} value={l}>{LEVEL_SHORT[l]}</option>)}
+              </select>
             ) : null}
-          </div>
-
-          {recorded ? (
-            <div className="rounded-lg border border-slate-300 bg-white p-4">
-              <p className="flex items-center gap-1.5 text-sm font-semibold"><Lock className="h-4 w-4" aria-hidden /> Recorded</p>
-              <div className="mt-2 flex flex-wrap items-center gap-3 text-sm">
-                <span>{recorded.decision_type}</span><LevelBadge level={recorded.final_level} />
-                <code className="font-mono text-xs">{recorded.reason_code}</code>
-                <span className="text-xs text-slate-500">by {recorded.reviewer_user_id} · {recorded.decided_at} · {recorded.review_duration_sec}s active</span>
-              </div>
-              {recorded.rationale ? <p className="mt-1 text-sm text-slate-700">{recorded.rationale}</p> : null}
-              {formError ? <p className="mt-2 text-xs text-rose-700">{formError}</p> : null}
+            <select aria-label="Reason code" className="block w-full border border-sumi-300 bg-washi-50 px-2 py-1.5 font-mono text-[12px]" value={reason} onChange={(e) => setReason(e.target.value)} required>
+              <option value="">Reason code…</option>
+              {detail.reason_codes.map((r) => <option key={r} value={r}>{r}</option>)}
+            </select>
+            <textarea aria-label="Rationale" rows={2} value={rationale} onChange={(e) => setRationale(e.target.value)} maxLength={2000}
+              placeholder={mode === "OVERRIDDEN" ? "Rationale (required, ≥ 10 characters). Cite sentence IDs, e.g. [S12]…" : "Rationale (optional)"}
+              className="block w-full border border-sumi-300 bg-washi-50 px-2 py-1.5 text-[13px]" />
+            {formError ? <p className="text-[12px] text-shu-600">{formError}</p> : null}
+            <div className="flex items-center justify-between">
+              <p className="text-[11px] text-sumi-400">One item at a time.</p>
+              <button type="submit" className="btn-primary" disabled={!valid || submitting}>{submitting ? "Recording…" : "Record Decision"}</button>
             </div>
-          ) : (
-            <form className="card space-y-3 p-4" onSubmit={(e) => { e.preventDefault(); if (valid) void submit(); }}>
-              <div className="flex items-center justify-between">
-                <h3 className="flex items-center gap-1.5 text-sm font-semibold"><ShieldCheck className="h-4 w-4 text-indigo-700" aria-hidden /> Faculty decision</h3>
-                <span className="font-mono text-[11px] text-slate-500" title="Transparency metadata only; never used to evaluate reviewers">active review {activeSeconds}s</span>
-              </div>
-              <fieldset className="flex flex-wrap gap-4 text-sm">
-                <legend className="sr-only">Action</legend>
-                <label className={`flex items-center gap-1.5 ${canConfirm ? "" : "opacity-50"}`}>
-                  <input type="radio" name="mode" className="accent-indigo-700" disabled={!canConfirm} checked={mode === "CONFIRMED"} onChange={() => setMode("CONFIRMED")} />
-                  Confirm proposal ({LEVEL_SHORT[scorer.computed_level]})
-                </label>
-                <label className="flex items-center gap-1.5">
-                  <input type="radio" name="mode" className="accent-indigo-700" checked={mode === "OVERRIDDEN"} onChange={() => setMode("OVERRIDDEN")} />
-                  Override level
-                </label>
-                {mode === "OVERRIDDEN" ? (
-                  <select aria-label="Override level" className="rounded-md border border-slate-300 px-2 py-1 text-sm" value={level} onChange={(e) => setLevel(e.target.value as Level)}>
-                    <option value="">Select level…</option>
-                    {LEVELS.filter((l) => l !== scorer.computed_level).map((l) => <option key={l} value={l}>{LEVEL_SHORT[l]}</option>)}
-                  </select>
-                ) : null}
-              </fieldset>
-              <label className="block text-sm">
-                <span className="text-xs font-medium text-slate-700">Reason code (required)</span>
-                <select className="mt-1 w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm" value={reason} onChange={(e) => setReason(e.target.value)} required>
-                  <option value="">Select…</option>
-                  {detail.reason_codes.map((r) => <option key={r} value={r}>{r}</option>)}
-                </select>
-              </label>
-              <label className="block text-sm">
-                <span className="text-xs font-medium text-slate-700">Written rationale {mode === "OVERRIDDEN" ? "(required, ≥ 10 characters)" : "(optional, encouraged)"}</span>
-                <textarea className="mt-1 w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm" rows={3} value={rationale}
-                  onChange={(e) => setRationale(e.target.value)} placeholder="Cite sentence IDs, e.g. [S12] gives no source basis…" maxLength={2000} />
-              </label>
-              {formError ? <p className="text-xs text-rose-700">{formError}</p> : null}
-              <div className="flex items-center justify-between">
-                <p className="text-[11px] text-slate-500">One item at a time.</p>
-                <button type="submit" className="btn-primary" disabled={!valid || submitting}>{submitting ? "Recording…" : "Record decision"}</button>
-              </div>
-            </form>
-          )}
-        </>
+          </form>
+        </Card>
       )}
     </div>
   );

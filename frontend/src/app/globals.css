@@ -3,17 +3,34 @@
 @tailwind utilities;
 
 :root { color-scheme: light; }
-body { @apply bg-slate-50 text-slate-900 antialiased; }
-h1 { @apply font-serif font-normal tracking-wide text-slate-900; }
-h2 { @apply font-serif font-normal tracking-wide; }
-.card { @apply rounded-sm border border-slate-200 bg-white/80; }
-.card-h { @apply border-b border-slate-200 px-5 py-3 font-serif text-[15px] font-normal tracking-wide text-slate-900; }
-.btn { @apply inline-flex items-center gap-1.5 rounded-sm px-3 py-1.5 text-sm transition disabled:cursor-not-allowed disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-1; }
-.btn-primary { @apply btn bg-indigo-800 text-slate-50 hover:bg-indigo-900; }
-.btn-ghost { @apply btn border border-slate-300 bg-transparent text-slate-700 hover:border-slate-500 hover:text-slate-900; }
-.btn-danger { @apply btn border border-rose-300 bg-transparent text-rose-700 hover:bg-rose-50; }
-.th { @apply px-4 py-2.5 text-left text-[11px] font-medium uppercase tracking-[0.12em] text-slate-500; }
-.td { @apply px-4 py-3 align-top text-sm; }
-.eyebrow { @apply text-[11px] uppercase tracking-[0.18em] text-slate-500; }
+
+@layer base {
+  * { @apply border-sumi-200 shadow-none; }
+  h1, h2, h3 { @apply text-sumi-950; }
+  table, .tabular { font-variant-numeric: tabular-nums; }
+  a, button, select, textarea, input, summary, [role="tab"], [role="switch"] {
+    @apply focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ai-600;
+  }
+  :focus:not(:focus-visible) { outline: none; }
+}
+
+@layer components {
+  .surface { @apply rounded-[2px] border border-sumi-200 bg-washi-50; }
+  .eyebrow { @apply font-mono text-[11px] uppercase tracking-[0.14em] text-sumi-400; }
+  .btn { @apply inline-flex items-center gap-1.5 rounded-[2px] px-3.5 py-2 text-[13px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40; }
+  .btn-primary { @apply btn bg-ai-600 text-white hover:bg-ai-700; }
+  .btn-quiet { @apply btn border border-sumi-300 bg-washi-50 text-sumi-800 hover:border-sumi-400 hover:text-sumi-950; }
+  .btn-alert { @apply btn border border-shu-600/50 bg-washi-50 text-shu-600 hover:bg-shu-50; }
+  .link { @apply text-ai-600 underline-offset-4 hover:text-ai-700 hover:underline; }
+  .th { @apply px-4 py-3 text-left font-mono text-[11px] font-normal uppercase tracking-[0.12em] text-sumi-400; }
+  .td { @apply px-4 py-4 align-top text-sm text-sumi-800; }
+  .chip { @apply inline-flex items-center rounded-[2px] border px-1.5 py-px font-mono text-[11px]; }
+  .hanko-seal {
+    display: inline-grid; place-items: center; width: 24px; height: 24px;
+    border: 1.5px solid #B83B2A; border-radius: 2px; color: #B83B2A; font-size: 12px; line-height: 1;
+  }
+}
+
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-.rise { animation: rise .45s ease-out both; }
+.rise { animation: rise .4s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .rise { animation: none; } * { scroll-behavior: auto !important; } }

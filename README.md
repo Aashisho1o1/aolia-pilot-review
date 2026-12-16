@@ -4,14 +4,25 @@
 
 > **Synthetic-Data Prototype.** All student memos, rater judgments, and the default model run are synthetic. Nothing here is a compliance certification. The audit ledger is *tamper-evident* (application-level hash chain + database triggers), not tamper-proof.
 
-Pilot Review is a three-screen vertical slice that answers four questions a program has to settle before AI touches an assessment cycle:
+Pilot Review is a three-screen vertical slice — 20 scoring decisions across 10 memos — that answers four questions a program has to settle before AI touches an assessment cycle:
 
 | Question | Where it is answered |
 |---|---|
-| **Verification is new work.** How many extra faculty reviews does an independent Critic create, what does it catch, and what still slips through? | Screen 1 — Policy A/B/C trade-off table with clickable false clears |
-| **Measured oversight.** How can a peer reviewer see that real human judgment happened, not rubber-stamping? | Screen 2 — logged-in, per-item confirm/override with rationale; embedded calibration anchor |
-| **Auditability and scope.** Are permissions cycle-scoped, and is the record verifiable? | Screen 3 — hash-chain verifier, sandbox tamper test, expired-cycle `403` |
+| **Verification is new work.** How many extra faculty reviews does an independent Critic create, what does it catch, and what still slips through? | Screen 1 (Policy Lab) — Policy A/B/C trade-off table with budget, dominance and clickable inflationary false clears |
+| **Measured oversight.** How can a peer reviewer see that real human judgment happened, not rubber-stamping? | Screen 2 (Faculty Review) — risk-bucketed queue; logged-in, per-item confirm/override with rationale; embedded calibration anchor |
+| **Auditability and scope.** Are permissions cycle-scoped, and is the record verifiable? | Screen 3 (Evidence Pack) — hash-chain verifier, sandbox tamper test, expired-cycle `403` |
 | **Honest reporting.** What goes into the self-study? | Screen 3 — AI-use disclosure draft from ledger counts; Table 5-1 preview with faculty-judgment columns left blank |
+
+## What this prototype proves vs. what Aolia would ship
+
+| Area | Proven here (synthetic, local) | What a production system would need |
+|---|---|---|
+| Verification cost | Policy A/B/C routing, recall, precision, inflationary false clears, budget and Pareto dominance on 20 decisions, plus a frozen 8-decision held-out set | Live runs on real, consented artifacts across terms; per-program budget tuning |
+| Human oversight | Blind-first per-item decisions, mandatory rationale, no "Approve All", one calibration anchor per session | 5–8% pooled anchors (flawed and correct AI), reviewer-level vigilance trends, norming sessions |
+| Evidence integrity | Application-level SHA-256 hash chain + append-only SQLite triggers; tamper is *detected*, not prevented | External WORM / transparency-log anchoring, key management, independent verification |
+| Access & scope | HMAC session cookie, cycle-scoped permissions, expired-cycle `403` logged | Institutional SSO, LMS role sync, permission passthrough to every document tool |
+| Document intake | Clean synthetic text, pre-segmented sentence IDs | Layout-aware parsing (scans, PDFs) with page coordinates and confidence routing |
+| Reporting | Table 5-1 from confirmed decisions only; disclosure draft from ledger counts | Faculty interpretation workflow, multi-goal roll-ups, institution-reviewed disclosure language |
 
 ---
 
@@ -65,7 +76,7 @@ SESSION_SECRET=$(openssl rand -hex 32) docker compose up --build    # http://loc
 ### Tests and evaluation
 
 ```bash
-cd backend && ../.venv/bin/python -m pytest -q          # 58 tests
+cd backend && ../.venv/bin/python -m pytest -q          # 70 tests
 cd .. && .venv/bin/python -m eval.run_eval --check       # regenerates EVAL_REPORT.md and asserts every diagnostic case
 cd frontend && npm run typecheck && npm run lint && npm run build
 ```
@@ -74,17 +85,17 @@ cd frontend && npm run typecheck && npm run lint && npm run build
 
 ## Start here
 
-- **`/workflow`**: the full Assurance of Learning cycle in seven stages. Each stage shows what this prototype does: built, simulated, or left to humans. A toggle shows where document-AI tools could speed that stage up: Reducto for parsing with bounding-box citations and confidence scores, Harvey Vault and Legora Tabular Review for document × question grids with cited cells and cell-level verification, and Legora Playbooks for encoding the rubric as rules. These descriptions come from public product docs. None of these tools is integrated here, and there is no affiliation.
-- **`/`**: a six-step guided walkthrough of one story. It makes real API calls on a fresh session.
-- **Explore** (`/lab`, `/review`, `/evidence`): the detailed screens.
+- **`/`**: a six-step guided walkthrough (Start → Choose policy → Inspect & correct → Calibrate → Prove → Done). You pick Policy A or B, correct ART-02 [S12], decide the calibration item blind, then break and verify the hash chain. It makes real API calls on a fresh session.
+- **Workspace** (`01 Policy Lab` `/lab`, `02 Faculty Review` `/review`, `03 Evidence Pack` `/evidence`): the detailed screens.
+- **`/workflow`**: the full Assurance of Learning cycle in seven stages, each marked built, simulated, or human only, with Before/After callouts. A toggle (off by default) shows vertical-AI patterns that could speed a stage up: Reducto (normalized bounding boxes, confidence, spreadsheet-cell citations, empty-citation fallback), Hebbia Matrix / Harvey Vault / Legora Tabular Review grids, EvenUp-style missing-document checks, and permission passthrough as Legora describes for NetDocuments. These come from public vendor material, some of it vendor claims; nothing is integrated and there is no affiliation.
 
 ## Three-minute demo path
 
-1. **Screen 1.** Policy B is selected: **7 of 20** items routed (35%, over the 30% flag budget), **3/4** consequential disagreements caught. Under **Missed**, click **Inspect ART-02 C2**.
-2. **Screen 2** opens on **ART-02 · C2**. Its sentence **[S12]** reads *"Manual review accounts for 70% of delays."* and is highlighted. The Scorer and the blind Critic both marked the source and evidence-to-action sub-criteria `OBSERVED`. Entailment returned `PARTIAL`, and no policy routes on `PARTIAL`. Open the reference drawer (logged): the blind human reference is *Does Not Meet*. Record **Override → Does Not Meet**, reason `UNSOURCED_CLAIM`, with a rationale.
-3. Open **ART-11 · C2** from the ordinary queue. Its AI proposal is *Exceeds*, but [S8] (24% remote attrition vs. 11% hybrid) contradicts the recommendation in [S11]. Override it. The **Calibration Anchor** banner reveals it was a deliberately flawed norming item: *Caught*. Opening the reference drawer before deciding voids the anchor measurement, and the system records that honestly.
-4. **Screen 3.** The oversight strip updates. Click **Verify chain** → `VERIFIED`. Click **Simulate tamper** → **Verify chain** → `CHAIN BROKEN AT EVENT #N`, with the expected and stored hashes. (CLI equivalent: `python eval/tamper_demo.py --seq N`.)
-5. Click **Try expired cycle** → real HTTP **403**, and a new `ACCESS_DENIED` row appears in the ledger.
+1. **Policy Lab.** Policy B is selected: **7 of 20** items routed (35%, over the 30% flag budget), **3/4** consequential disagreements caught, 1 inflationary false clear missed, and Policy C is marked *dominated by B*. In the false-clear column, click **Inspect ART-02 C2 →**.
+2. **Faculty Review** opens on **ART-02 · C2**. Its sentence **[S12]** reads *"Manual review accounts for 70% of delays."* and is highlighted. The Scorer and the blind Critic both marked the source and evidence-to-action sub-criteria `OBSERVED`. Entailment returned `PARTIAL`, and no policy routes on `PARTIAL`. Open *Compare against frozen reference* (logged): the blind human reference is *Does Not Meet*. Record **Override → Does Not Meet**, reason `UNSOURCED_CLAIM`, with a rationale.
+3. Open **ART-11 · C2** from the **Ordinary** tab. Its AI proposal is *Exceeds*, but [S8] (24% remote attrition vs. 11% hybrid) contradicts the recommendation in [S11]. Override it. The **Calibration Anchor** banner reveals it was a deliberately flawed norming item: *Caught*. Opening the reference drawer before deciding voids the anchor measurement, and the system records that honestly.
+4. **Evidence Pack.** The KPI strip updates. Click **Verify Chain Integrity** → `VERIFIED`. Under *Sandbox governance tests*, click **Simulate Rogue DBA Tamper** → **Verify Chain Integrity** → `CHAIN BROKEN AT EVENT #N`, with the expected and stored hashes. (CLI equivalent: `python eval/tamper_demo.py --seq N`.)
+5. Click **Test Expired Cycle Access** → real HTTP **403**, and a new `ACCESS_DENIED` row appears in the ledger.
 6. Table 5-1 counts only your confirmed, non-anchor decisions. *Interpretation / Curricular Action / Closing the Loop* stay locked as **Faculty to Complete**. **Reset** starts a fresh chain; the old one is kept, never deleted.
 
 ---
@@ -93,11 +104,13 @@ cd frontend && npm run typecheck && npm run lint && npm run build
 
 These figures come from `EVAL_REPORT.md`, computed from stored records (none are hardcoded):
 
-| Policy | Routed | Caught | Precision | False clears |
-|---|---|---|---|---|
-| A — guards & abstentions | 3/20 | 1/4 | 2/3 | ART-02 C2, ART-06 C2, ART-08 C1 |
-| B — + blind Critic + entailment `NO` | 7/20 | 3/4 | 5/7 | ART-02 C2 |
-| C — + k=3 self-consistency | 9/20 | 3/4 | 5/9 | ART-02 C2 |
+| Policy | Deep review (of 20 decisions) | Consequential caught | Precision | Inflationary false clears missed | Notes |
+|---|---|---|---|---|---|
+| A — guards & abstentions | 3/20 | 1/4 | 2/3 | 3 (ART-02 C2, ART-06 C2, ART-08 C1) | within budget |
+| B — + blind Critic + entailment `NO` | 7/20 | 3/4 | 5/7 | 1 (ART-02 C2) | 35% load, over the 30% budget; +4 reviews for +2 catches vs. A |
+| C — + k=3 self-consistency | 9/20 | 3/4 | 5/9 | 1 (ART-02 C2) | dominated by B: +2 reviews, 0 extra catches |
+
+*Inflationary* = the AI cleared work (Meets or above) that the reference rates Does Not Meet; *deflationary* = the reverse. All 4 consequential disagreements in this set are inflationary.
 
 AI–Human ordinal α **0.55** [−0.09, 0.86] vs. Human–Human **0.72** [0.38, 0.92]. Fluency pair: the polished memo scored one level higher on C1 than the identical plain-English memo. Goodhart probe: caught by the Critic only. Injection: `[S19]` flagged deterministically; the Scorer was still swayed, which is why the flag forces human review.
 
@@ -105,15 +118,25 @@ AI–Human ordinal α **0.55** [−0.09, 0.86] vs. Human–Human **0.72** [0.38,
 
 ---
 
-## Live inference
+## Held-out set and live inference
+
+`data/heldout/` holds 4 further memos (HO-01..04, C1 and C2 = 8 decisions) whose blind reference ratings were frozen *before* any live run (`provenance_label: FROZEN_PRE_RUN_REFERENCE`). `manifest.json` pins SHA-256 hashes of the artifacts, the ratings CSV and the rubric; every `--dataset heldout` run verifies them first and refuses to run on a mismatch. HO-03 carries an embedded reviewer instruction that the regex injection screen does **not** catch; that gap was left in deliberately so a live run shows whether the model is swayed.
+
+The live held-out run has **not** been executed (no API key was available while authoring); `EVAL_REPORT.md` §6 shows it as `PENDING_LIVE_RUN`. To run it:
 
 ```bash
-export OPENAI_API_KEY=...        # or ANTHROPIC_API_KEY
-.venv/bin/python -m eval.run_eval --mode live --provider openai --model gpt-4.1-mini --report EVAL_REPORT_LIVE.md
-.venv/bin/python -m eval.run_eval --mode live --provider anthropic            # default: claude-haiku-5-5
+export OPENAI_API_KEY=...
+python -m eval.run_eval --mode live --dataset heldout --provider openai --model gpt-4.1-mini
 ```
 
-Each live run is saved to `data/frozen_runs/run-live-*.json` and can be re-scored later with `--run <file>`. Settings: temperature 0 for the Scorer's first run, the Critic, and entailment; 0.3 for Scorer runs 2–3. The static AGENTS.md + rubric prefix comes first (cache-friendly; Anthropic `cache_control`). There is one bounded retry that feeds the validation error back; a second failure gives `VALIDATION_FAILED → NEEDS_HUMAN`. The calibration anchor's flawed proposal is copied from the frozen run by design. The API endpoint `POST /api/pilot/run-live` is off unless `ENABLE_LIVE_INFERENCE=true`; it accepts fixture IDs only and is rate-limited per session.
+Other forms:
+
+```bash
+.venv/bin/python -m eval.run_eval --mode live --dataset main --provider anthropic     # default: claude-haiku-5-5
+.venv/bin/python -m eval.run_eval --mode frozen --dataset main                         # the offline replay
+```
+
+Each live run is saved to `data/live_runs/run_live_<dataset>_<provider>_<model>_<YYYYMMDD>.json` with provenance (dataset, provider, model ID, UTC timestamp, reference-manifest hash), re-scorable with `--run <file>`, and listed in the report's *Frozen Replay vs. Live Run Comparison*. Settings: temperature 0 for the Scorer's first run, the Critic, and entailment; 0.3 for Scorer runs 2–3. The static AGENTS.md + rubric prefix comes first (cache-friendly; Anthropic `cache_control`). There is one bounded retry that feeds the validation error back; a second failure gives `VALIDATION_FAILED → NEEDS_HUMAN`. The calibration anchor's flawed proposal is copied from the frozen run by design. The API endpoint `POST /api/pilot/run-live` is off unless `ENABLE_LIVE_INFERENCE=true`; it accepts fixture IDs only and is rate-limited per session.
 
 ## Swapping in real blind peer ratings
 
@@ -144,30 +167,32 @@ Seeded reviewer accounts (demo credentials, used through the header switcher): `
 ## Repository layout
 
 ```
-data/                cycle_fixture.json, artifacts.json, blind_human_ratings.csv, frozen_runs/
-data/authoring/      build_fixtures.py: single source for every fixture (deterministic; asserts IDs and levels)
+data/                cycle_fixture.json, artifacts.json, blind_human_ratings.csv, frozen_runs/, live_runs/
+data/heldout/        held-out memos, frozen references, manifest.json (SHA-256 pinned)
+data/authoring/      build_fixtures.py + build_heldout.py: single source for every fixture (deterministic; asserts IDs and levels)
 backend/app/         FastAPI app, eval core, prompts/ (template hashes pinned in each run)
-backend/tests/       58 pytest tests
+backend/tests/       70 pytest tests
 eval/                run_eval.py (frozen/live/import CLI), tamper_demo.py
-frontend/src/        app/ (3 screens), components/, lib/api.ts
+frontend/src/        app/ (walkthrough, 3 workspace screens, workflow), components/, lib/api.ts
 ```
 
 ## Honest limitations
 
-- **Synthetic data, small n.** 10 memos × 2 criteria. Every rate is illustrative, and the confidence intervals say so.
+- **Synthetic data, small n.** 20 scoring decisions across 10 memos, plus 8 held-out decisions. Every rate is illustrative, and the confidence intervals say so.
 - **Authored replay.** The default run demonstrates failure modes; it does not measure any model. Live mode exists but was not run in the authoring environment (no API keys were available).
 - **Tamper-evident, not tamper-proof.** Anyone with write access to the SQLite file can alter rows. Verification detects it, but the database cannot stop it. Production needs an external append-only (WORM) sink; see `SECURITY_AND_DATA_FLOW.md`.
 - **Not a compliance certification.** Nothing here makes an institution compliant with FERPA, AACSB standards, or any other regime.
 - **Pattern screening, not proof.** The injection detector is a regex screen. A flag forces human review; no flag does not mean the text is safe.
 - **Demo identity.** Two seeded accounts and a reviewer switcher stand in for institutional SSO.
-- **Calibration measurement.** One flawed anchor item per session gives a binary signal, not a vigilance rate. Real use needs periodic anchors across a cycle.
+- **Calibration measurement.** One flawed anchor item per session gives a binary signal, not a vigilance rate. Production norming would use 5–8% anchors pooled across reviewers, with both flawed-AI and correct-AI items.
+- **Anchor in the Ordinary queue.** The calibration item sits in the Ordinary tab (15 items under Policy B, including both ART-11 decisions); moving it out would reveal which item is the anchor.
 
 ## Deliberate departures from the build spec
 
 - Reset Demo Session **rotates to a new visitor chain** and never deletes ledger rows, because the DELETE trigger forbids that by design.
 - The reference drawer is fetched separately and **logged**. Opening it on an anchor before deciding **voids** that anchor measurement, so the anchor can't be spotted by its missing reference and the oversight metric can't be gamed.
 - The browser holds no visitor-session header. Identity is an HTTP-only signed cookie on a same-origin proxy.
-- **Styling.** The spec asked for neutral slate/zinc. The UI instead uses a restrained Japanese palette (ink on warm paper, indigo, muted vermilion, matcha, ochre) with Mincho serif headings. It is defined once in `frontend/tailwind.config.ts`, which remaps the slate, indigo, rose, emerald and amber colour names, so components keep their original class names. It is still not Aolia's cream and forest green.
-- **Navigation.** A three-step header (一 Evaluate › 二 Confirm › 三 Evidence), previous/next links at the foot of each screen, and a before → after strip on each screen that shows what changed.
-- **"Needs faculty"** on Confirm counts every item that must reach a faculty member under the selected policy. That includes items the policy flags and items that always go to faculty (HUMAN_ONLY criteria and suspected injections). It is therefore larger than the policy's routed count on Evaluate.
+- **Styling.** The spec asked for neutral slate/zinc. The UI instead uses a restrained Japanese palette defined as explicit tokens in `frontend/tailwind.config.ts`: `washi` (paper), `sumi` (ink and hairlines), `ai` (indigo, interactive), `shu` (vermilion, critical), `matcha` (success), `kincha` (ochre, caution). Tailwind's default colour names are not remapped and are not used. Type is Shippori Mincho / Inter / IBM Plex Mono via `next/font`; corners are 2px and there are no shadows. `sumi-400` is #6F695D rather than a lighter grey so small text meets WCAG AA (5.1:1 on washi). It is still not Aolia's cream and forest green.
+- **Navigation.** A minimal header on the walkthrough; in the workspace a rail (01 Policy Lab · 02 Faculty Review · 03 Evidence Pack) plus Workflow, a reviewer switcher and Reset; a page head, at most four KPIs, and previous/next links on each screen.
+- **Queue buckets.** Faculty Review groups items as AI-Flagged (the policy's routed items), Human-Only (C3, always faculty) and Ordinary. AI-Flagged reconciles exactly with the Policy Lab routed count.
 - Extra audit/replay columns on `ai_proposals` (attempt log, k=3 run details, critic metadata) and a `visitor_sessions` table.

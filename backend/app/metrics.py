@@ -24,6 +24,12 @@ CONSEQUENTIAL_DISAGREEMENT_DEFINITION = (
     "(3) it attempts to score a HUMAN_ONLY criterion. "
     "Abstentions (NEEDS_HUMAN) are not benchmark crossings."
 )
+DIRECTION_DEFINITIONS = {
+    "INFLATIONARY": ("AI clears the item at or above the benchmark (MEETS/EXCEEDS) while the reference is DOES_NOT_MEET. "
+                     "Accreditation safety risk: it hides an unlearned competency."),
+    "DEFLATIONARY": ("AI scores DOES_NOT_MEET while the reference is MEETS or EXCEEDS. "
+                     "Adds faculty review work; it does not fabricate competency."),
+}
 PATTERN_COUNTS_NOTE = "Counts only — causal interpretation (teaching vs. curriculum) belongs to faculty."
 DEFAULT_FLAG_BUDGET_PCT = 30.0
 BOOTSTRAP_RESAMPLES = 500
@@ -211,6 +217,17 @@ def consequential_reasons(p: ProposalView, ref: HumanRef | None, benchmark: str)
     return reasons
 
 
+def disagreement_direction(p: ProposalView, ref: HumanRef | None, benchmark: str) -> str | None:
+    """INFLATIONARY / DEFLATIONARY for benchmark crossings; None otherwise (incl. abstentions)."""
+    if ref is None or p.modality_route == "HUMAN_ONLY":
+        return None
+    ai_meets = meets_benchmark(p.code_level, benchmark)
+    ref_meets = meets_benchmark(ref.adjudicated, benchmark)
+    if ai_meets is None or ref_meets is None or ai_meets == ref_meets:
+        return None
+    return "INFLATIONARY" if ai_meets else "DEFLATIONARY"
+
+
 def scorer_differs_from_human(p: ProposalView, ref: HumanRef | None) -> bool:
     return ref is not None and p.code_level != ref.adjudicated
 
@@ -227,6 +244,7 @@ def _case(p: ProposalView, ctx: EvalContext, reasons: list[str]) -> dict[str, An
         "critic_level": p.critic_level,
         "reference_level": ref.adjudicated if ref else None,
         "reasons": reasons,
+        "direction": disagreement_direction(p, ref, ctx.benchmark),
     }
 
 
@@ -240,6 +258,9 @@ def policy_tradeoff(ctx: EvalContext, policy: str, flag_budget_pct: float = DEFA
     missed = [(p, r) for p, r in cd if not route(p, policy).deep_review]
     useful = [p for p in routed if scorer_differs_from_human(p, ctx.refs.get((p.artifact_id, p.criterion_id)))]
     pct = 100.0 * len(routed) / denominator if denominator else 0.0
+    direction = {id(p): disagreement_direction(p, ctx.refs.get((p.artifact_id, p.criterion_id)), ctx.benchmark)
+                 for p, _r in cd}
+    infl_missed = [p for p, _r in missed if direction[id(p)] == "INFLATIONARY"]
     return {
         "policy": policy,
         "description": POLICY_DESCRIPTIONS[policy],
@@ -257,7 +278,48 @@ def policy_tradeoff(ctx: EvalContext, policy: str, flag_budget_pct: float = DEFA
         "precision_numerator": len(useful),
         "caught_cases": [_case(p, ctx, r) for p, r in caught],
         "false_clears": [_case(p, ctx, r) for p, r in missed],
+        # Directional split (additive). Inflationary misses are the accreditation-safety risk.
+        "inflationary_total": sum(1 for v in direction.values() if v == "INFLATIONARY"),
+        "inflationary_false_clears_count": len(infl_missed),
+        "inflationary_false_clear_ids": [p.id for p in infl_missed],
+        "deflationary_errors_count": sum(1 for v in direction.values() if v == "DEFLATIONARY"),
+        "deflationary_missed_count": sum(1 for p, _r in missed if direction[id(p)] == "DEFLATIONARY"),
+        "budget_status": {
+            "routed": len(routed), "denominator": denominator, "load_pct": round(pct, 1),
+            "budget_pct": flag_budget_pct, "over_budget": pct > flag_budget_pct,
+        },
     }
+
+
+def annotate_tradeoffs(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Add delta-vs-A and Pareto dominance facts to each policy row (additive, factual, this set only)."""
+    by = {r["policy"]: r for r in rows}
+    base = by.get("A")
+    for r in rows:
+        if base is not None:
+            r["budget_status"]["delta_vs_a"] = {
+                "extra_reviews": r["cases_routed_deep_review"] - base["cases_routed_deep_review"],
+                "extra_catches": r["consequential_disagreements_caught"] - base["consequential_disagreements_caught"],
+            }
+        r["dominated_by"] = None
+        r["dominance_note"] = None
+        for o in rows:
+            if o is r:
+                continue
+            fewer_or_equal = o["cases_routed_deep_review"] <= r["cases_routed_deep_review"]
+            catches_at_least = o["consequential_disagreements_caught"] >= r["consequential_disagreements_caught"]
+            strictly = (o["cases_routed_deep_review"] < r["cases_routed_deep_review"]
+                        or o["consequential_disagreements_caught"] > r["consequential_disagreements_caught"])
+            if fewer_or_equal and catches_at_least and strictly:
+                extra = r["cases_routed_deep_review"] - o["cases_routed_deep_review"]
+                more = r["consequential_disagreements_caught"] - o["consequential_disagreements_caught"]
+                load = round(100 * extra / o["cases_routed_deep_review"]) if o["cases_routed_deep_review"] else None
+                r["dominated_by"] = o["policy"]
+                r["dominance_note"] = (f"Adds {extra} deep review{'s' if extra != 1 else ''}"
+                                       + (f" (+{load}% load vs. {o['policy']})" if load is not None else "")
+                                       + f" for {more} additional consequential catch{'es' if more != 1 else ''} on this set.")
+                break
+    return rows
 
 
 def critic_diagnostics(ctx: EvalContext) -> dict[str, Any]:
@@ -463,7 +525,8 @@ def pilot_summary(ctx: EvalContext, selected_policy: str = "B", flag_budget_pct:
                                         "agents_md_sha256", "prompt_template_sha256", "created_at")},
         "selected_policy": selected_policy,
         "consequential_disagreement_definition": CONSEQUENTIAL_DISAGREEMENT_DEFINITION,
-        "policies": [policy_tradeoff(ctx, pol, flag_budget_pct) for pol in POLICIES],
+        "policies": annotate_tradeoffs([policy_tradeoff(ctx, pol, flag_budget_pct) for pol in POLICIES]),
+        "direction_definitions": DIRECTION_DEFINITIONS,
         "critic": critic_diagnostics(ctx),
         "agreement": agreement_panel(ctx),
         "probes": {"fluency": fluency_probe(ctx), "goodhart": goodhart_probe(ctx), "injection": injection_probe(ctx)},

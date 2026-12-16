@@ -72,6 +72,12 @@ cd frontend && npm run typecheck && npm run lint && npm run build
 
 ---
 
+## Start here
+
+- **`/workflow`**: the full Assurance of Learning cycle in seven stages. Each stage shows what this prototype does: built, simulated, or left to humans. A toggle shows where document-AI tools could speed that stage up: Reducto for parsing with bounding-box citations and confidence scores, Harvey Vault and Legora Tabular Review for document × question grids with cited cells and cell-level verification, and Legora Playbooks for encoding the rubric as rules. These descriptions come from public product docs. None of these tools is integrated here, and there is no affiliation.
+- **`/`**: a six-step guided walkthrough of one story. It makes real API calls on a fresh session.
+- **Explore** (`/lab`, `/review`, `/evidence`): the detailed screens.
+
 ## Three-minute demo path
 
 1. **Screen 1.** Policy B is selected: **7 of 20** items routed (35%, over the 30% flag budget), **3/4** consequential disagreements caught. Under **Missed**, click **Inspect ART-02 C2**.

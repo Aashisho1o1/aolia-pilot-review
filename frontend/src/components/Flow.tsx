@@ -7,14 +7,21 @@ import type { ReactNode } from "react";
 import { STEPS, activeStep } from "./Header";
 
 /** Page title with a one-line purpose. */
-export function PageHead({ title, sub, right }: { title: string; sub: string; right?: ReactNode }) {
+export function PageHead({ title, sub, done, now, right }: { title: string; sub: string; done: string; now: string; right?: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-4 pb-1">
-      <div>
-        <h1 className="text-2xl">{title}</h1>
-        <p className="mt-1 text-sm text-slate-500">{sub}</p>
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center gap-3 rounded-sm bg-slate-100/70 px-4 py-2.5 text-[13px]">
+        <span className="flex items-center gap-1.5 text-slate-500"><span className="eyebrow">Already done</span> {done}</span>
+        <ArrowRight className="h-3.5 w-3.5 text-rose-500" aria-hidden />
+        <span className="flex items-center gap-1.5 text-slate-800"><span className="eyebrow text-rose-600">Here</span> {now}</span>
       </div>
-      {right}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl">{title}</h1>
+          <p className="mt-1 text-sm text-slate-500">{sub}</p>
+        </div>
+        {right}
+      </div>
     </div>
   );
 }
@@ -63,6 +70,7 @@ export function DeltaStrip({ caption, items }: { caption: string; items: Delta[]
 /** Previous / next step arrows at the foot of each screen. */
 export function StepFooter() {
   const cur = activeStep(usePathname());
+  if (cur < 0) return null;
   const prev = STEPS[cur - 1];
   const next = STEPS[cur + 1];
   return (

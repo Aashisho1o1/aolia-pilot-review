@@ -76,7 +76,9 @@ export default function EvidencePage() {
 
   return (
     <div className="space-y-8">
-      <PageHead title="Evidence" sub="What a peer reviewer can verify."
+      <PageHead title="Prove the record" sub="What an accreditation reviewer can check for themselves."
+        done="The professor’s decisions were recorded, each linked to the one before."
+        now="Verify the record is intact, and export the evidence."
         right={<button type="button" className="btn-primary" onClick={download}><Download className="h-4 w-4" aria-hidden /> Download .json</button>} />
       <DeltaStrip caption="Oversight" items={[
         { label: "Confirmed", to: String(o.confirmed_count), tone: "neutral" },

@@ -84,7 +84,9 @@ function ReviewWorkbench() {
 
   return (
     <div className="space-y-6">
-      <PageHead title="Confirm" sub="Faculty decide. The AI only proposes." />
+      <PageHead title="Check the AI grades" sub="Open a memo, read the cited sentences, then accept or correct the grade."
+        done="A policy chose which memos need a closer look."
+        now="The professor accepts or corrects each grade, with a reason." />
       <DeltaStrip caption="This session" items={[
         { label: "Decided", to: `${decided.length}/${decidable}`, dir: decided.length ? "up" : "flat", tone: "good" },
         { label: "Corrected by faculty", to: String(overrides), dir: overrides ? "up" : "flat", tone: "good" },

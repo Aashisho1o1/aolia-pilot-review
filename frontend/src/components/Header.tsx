@@ -7,12 +7,13 @@ import { useEffect, useState } from "react";
 import { api, type Me } from "@/lib/api";
 
 export const STEPS = [
-  { href: "/", n: "一", label: "Evaluate" },
-  { href: "/review", n: "二", label: "Confirm" },
-  { href: "/evidence", n: "三", label: "Evidence" },
+  { href: "/lab", n: "一", label: "Pick policy" },
+  { href: "/review", n: "二", label: "Check grades" },
+  { href: "/evidence", n: "三", label: "Prove it" },
 ] as const;
 
 export function activeStep(pathname: string): number {
+  if (pathname === "/" || pathname.startsWith("/workflow")) return -1;
   return pathname.startsWith("/evidence") ? 2 : pathname.startsWith("/review") ? 1 : 0;
 }
 
@@ -45,6 +46,12 @@ export default function Header() {
         </Link>
 
         <nav aria-label="Steps" className="flex items-center gap-1">
+          {[{ href: "/workflow", label: "Workflow" }, { href: "/", label: "Walkthrough" }].map((l) => (
+            <Link key={l.href} href={l.href} aria-current={pathname === l.href ? "page" : undefined}
+              className={`rounded-sm px-2.5 py-1 text-sm ${pathname === l.href ? "border-b border-rose-500 text-slate-900" : "text-slate-500 hover:text-slate-800"}`}>{l.label}</Link>
+          ))}
+          <span className="mx-2 h-4 w-px bg-slate-200" aria-hidden />
+          <span className="eyebrow mr-1 hidden md:inline">Explore</span>
           {STEPS.map((s, i) => {
             const active = i === cur;
             const done = i < cur;

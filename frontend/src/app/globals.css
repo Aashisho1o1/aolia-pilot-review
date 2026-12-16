@@ -15,3 +15,5 @@ h2 { @apply font-serif font-normal tracking-wide; }
 .th { @apply px-4 py-2.5 text-left text-[11px] font-medium uppercase tracking-[0.12em] text-slate-500; }
 .td { @apply px-4 py-3 align-top text-sm; }
 .eyebrow { @apply text-[11px] uppercase tracking-[0.18em] text-slate-500; }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.rise { animation: rise .45s ease-out both; }

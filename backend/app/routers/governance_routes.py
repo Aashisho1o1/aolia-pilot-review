@@ -68,7 +68,9 @@ def get_evidence_pack(policy: str = Query("B", pattern="^[ABC]$"), download: boo
             append_event(ctx.conn, visitor_session_id=ctx.visitor_session_id, cycle_id=ctx.settings.active_cycle_id,
                          actor_type="HUMAN", actor_id=ctx.user["id"], action="EXPORT_GENERATED", entity_ref="evidence-pack",
                          payload={"format": "json", "policy": policy})
-    pack = evidence_pack(ctx.conn, load_context(ctx.conn, ctx.settings.active_run_id), ctx.visitor_session_id, policy)
+    # Exported snapshots keep sentence IDs only; the on-screen trace shows the cited text.
+    pack = evidence_pack(ctx.conn, load_context(ctx.conn, ctx.settings.active_run_id), ctx.visitor_session_id, policy,
+                         include_trace_text=not download)
     if download:
         return JSONResponse(pack, headers={"Content-Disposition": 'attachment; filename="pilot-review-evidence-snapshot.json"'})
     return pack

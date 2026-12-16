@@ -90,7 +90,7 @@ export default function WorkflowPage() {
 
   return (
     <Container narrow>
-      <PageHead eyebrow="AACSB · Assurance of Learning" title="One provenance thread, five stages"
+      <PageHead eyebrow="Aolia Architecture / 5 Platform Stages · 2 Loops" title="One provenance thread, five stages"
         sub="The AI does the reading; faculty make every decision. Every number traces back to a sentence and a person."
         action={
           <button type="button" role="switch" aria-checked={notes} onClick={() => setNotes(!notes)} className="flex items-center gap-2.5 text-[13px] text-ink-600">
@@ -154,7 +154,7 @@ export default function WorkflowPage() {
         Patterns summarized from public vendor documentation and announcements (Reducto, Harvey, Legora, Hebbia, EvenUp), Dec 2026; some are vendor claims we have not tested.
         None is integrated here, and there is no affiliation.
       </p>
-      <NextNav prev={{ href: "/evidence", label: "Evidence Pack" }} next={{ href: "/", label: "Back to the walkthrough" }} />
+      <NextNav prev={{ href: "/evidence", label: "Evidence Pack" }} next={{ href: "/walkthrough", label: "Guided walkthrough" }} />
     </Container>
   );
 }

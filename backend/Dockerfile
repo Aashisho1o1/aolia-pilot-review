@@ -5,6 +5,7 @@ COPY backend/requirements.txt backend/requirements.txt
 RUN pip install --no-cache-dir -r backend/requirements.txt
 COPY backend/app backend/app
 COPY data data
+COPY eval eval
 WORKDIR /app/backend
 ENV PILOT_DB_PATH=/var/lib/pilot-review/pilot_review.db
 RUN mkdir -p /var/lib/pilot-review

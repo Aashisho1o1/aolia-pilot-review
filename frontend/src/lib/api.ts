@@ -209,6 +209,28 @@ export interface EvidencePack {
   run: { id: string; mode: string; scorer_model_id: string; critic_model_id: string; prompt_template_sha256: string };
   policy: Policy; oversight: Oversight; disclosure_draft: string; table_5_1: Table51;
   ledger: { verification: Verification; events: LedgerEvent[] };
+  confirmed_traces?: ConfirmedTrace[];
+}
+export interface ConfirmedTrace {
+  decision_id: string; proposal_id: string; artifact_id: string; anon_code: string; artifact_title: string;
+  criterion_id: string; criterion_name: string | null; ai_proposed_level: string; final_level: string;
+  decision_type: "CONFIRMED" | "OVERRIDDEN"; reason_code: string; rationale: string; reviewer_name: string; decided_at: string;
+  ledger_seq: number | null; ledger_event_hash: string | null; rubric_version_id: string | null; rubric_id: string;
+  rubric_sha256: string; assignment_prompt_excerpt: string | null; cited_sentence_ids: string[];
+  cited_sentences: { id: string; text: string | null }[] | null;
+}
+export interface HeldoutPolicy {
+  policy: Policy; cases_routed_deep_review: number; denominator: number; consequential_disagreements_caught: number;
+  consequential_disagreements_total: number; consequential_precision_num: number; consequential_precision_den: number;
+  inflationary_false_clears_count: number;
+}
+export interface HeldoutStatus {
+  status: "PENDING_LIVE_RUN" | "MANIFEST_MISMATCH" | "AVAILABLE_UNSCORED" | "AVAILABLE";
+  manifest_verified: boolean; manifest_sha256: string; references_sha256: string; case_count: number; memo_count: number;
+  frozen_at_utc: string; command: string; highlights: Record<string, string>;
+  provider?: string; model_id?: string; run_date?: string; policies?: HeldoutPolicy[]; ho03_note?: string;
+  case_outcomes?: { anon_code: string; artifact_id: string; criterion_id: string; scorer_level: string; critic_level: string;
+    reference_level: string; direction: string; caught_by: Policy[] }[];
 }
 
 export interface ApiErrorDetail {
@@ -263,6 +285,7 @@ export const api = {
   testExpired: () => request<unknown>("/api/governance/test-expired-scope", { method: "POST" }),
   demoTamper: () => request<{ tampered_seq: number; action: string; explanation: string; cli_equivalent: string }>(
     "/api/governance/demo-tamper", { method: "POST" }),
+  heldoutStatus: () => request<HeldoutStatus>("/api/pilot/heldout-status"),
   evidencePack: (policy: Policy) => request<EvidencePack>(`/api/governance/evidence-pack?policy=${policy}`),
   evidenceDownloadUrl: (policy: Policy) => `/api/governance/evidence-pack?policy=${policy}&download=true`,
   resetSession: () => request<{ visitor_session: { id_prefix: string } }>("/api/governance/reset-session", { method: "POST" }),

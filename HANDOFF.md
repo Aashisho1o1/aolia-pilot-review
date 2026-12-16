@@ -5,7 +5,7 @@ This document is for a reviewer, human or model. It covers what exists, how it w
 - **Repo:** https://github.com/Aashisho1o1/aolia-pilot-review (public)
 - **Data:** everything is synthetic. There is no real student data, and no API keys or secrets are in the repo.
 - **Last verified (2026-12-15):**
-  - **Backend:** 75/75 pytest; `python -m eval.run_eval --check` passes; the fixture rebuild is byte-identical.
+  - **Backend:** 82/82 pytest; `python -m eval.run_eval --check` passes; the fixture rebuild is byte-identical.
   - **Frontend:** `tsc`, `next lint` and `next build` are clean.
   - **Headless Chrome (1280×800 and 390×844):** zero JS exceptions, console errors or hydration warnings. The only log entries are the intentional HTTP 403s from the expired-cycle test.
 - **Not verified:**
@@ -17,7 +17,7 @@ This document is for a reviewer, human or model. It covers what exists, how it w
 ## 0. How to review this in 15 minutes
 
 1. **Read** §1 and §2: the problem and the governance design.
-2. **Run it** (§10). Open `http://localhost:3000/` and click through the 6-step walkthrough, then `/lab` → `/review` → `/evidence` → `/workflow`.
+2. **Run it** (§10). Open `http://localhost:3000/` (the Policy Lab), then `/review` → `/evidence` → `/workflow`; `/walkthrough` is the optional guided story.
 3. **Check the core claims in code:**
    - Levels are computed in Python, not by the LLM: `backend/app/level_rules.py`.
    - The Critic is blind: `backend/app/prompts/critic_v1.txt` and `backend/app/llm_pipeline.py` (the Critic prompt never receives Scorer output).
@@ -39,7 +39,8 @@ In AACSB Assurance of Learning (AoL), a business school shows accreditors that s
 | **Auditability and honest reporting.** Can the record be trusted, and what goes in the self-study? | **03 Evidence Pack** (`/evidence`): hash-chain verifier, sandbox tamper test, expired-cycle 403, AI-use disclosure, and a Table 5-1 built only from confirmed decisions |
 
 Two more surfaces:
-- **`/`**: a 6-step guided walkthrough of one story.
+- **`/`**: the Policy Lab (re-exports `/lab`).
+- **`/walkthrough`**: an optional 6-step guided story; free ←/→ navigation, answering optional.
 - **`/workflow`**: the provenance spine, the two loops, and the 5-stage AoL cycle, with optional vertical-AI document patterns.
 
 **Scale:**
@@ -164,7 +165,7 @@ HTTP-only HMAC-signed cookie `pr_session`                                       
 | `config.py`, `auth.py`, `main.py` | Settings (`PILOT_FAKE_NOW` etc.), auth, `require_cycle_access`, app factory |
 | `routers/` | `auth_routes`; `pilot_routes` (summary); `review_routes` (queue + buckets, proposal, logged `/reference`, decisions with 409/422); `governance_routes` (ledger, verify, expired scope, demo tamper, evidence pack, reset) |
 
-### `backend/tests/`: 75 tests
+### `backend/tests/`: 82 tests
 - **`test_ledger_tamper`:** triggers block edits; tampering is detected at the exact seq; unsafe payloads are rejected.
 - **`test_metrics`:** α and κ against known values; deterministic bootstrap.
 - **`test_routing_and_policies`:** policy outcomes match the expected eval results.
@@ -201,7 +202,8 @@ HTTP-only HMAC-signed cookie `pr_session`                                       
 | `app/layout.tsx` | `next/font` (Shippori Mincho, Inter, IBM Plex Mono); footer with the two required labels |
 | `app/globals.css` | Base styles, `.surface`, `.eyebrow`, `.btn*`, `.th/.td`, `.chip`, `.brand-emblem`, focus rings, tabular numerals, reduced motion |
 | `tailwind.config.ts` | English semantic tokens `paper / ink / indigo / vermilion / moss / ochre`; `theme.colors` replaced (Tailwind's default palette unavailable); 2px radius |
-| `app/page.tsx` | Walkthrough: Start → Choose policy → Inspect & correct → Calibrate → Prove → Done |
+| `app/page.tsx` | Re-exports the Lab as the landing page |
+| `app/walkthrough/page.tsx` | Walkthrough: Start → Choose policy → Inspect & correct → Calibrate → Prove → Done |
 | `app/lab/page.tsx` | 01 Policy Lab |
 | `app/review/page.tsx` | 02 Faculty Review |
 | `app/evidence/page.tsx` | 03 Evidence Pack |
@@ -275,7 +277,7 @@ HTTP-only HMAC-signed cookie `pr_session`                                       
 - **Contrast:** `ink-400` is #6F695D, which measures 5.08:1 on paper (passes WCAG AA for small text).
 - **Diffs:** every change is a visible transition: `AI: Meets → Faculty: Does Not Meet` pills (review card, walkthrough, evidence decisions list), a Policy A → B strip with signed deltas (Lab, walkthrough), a stored-vs-expected hash box on a broken chain, and Measure 1 vs. Measure 2 columns in Table 5-1.
 
-**`/` Walkthrough** (real API calls on a fresh session; Begin resets the session):
+**`/walkthrough` Walkthrough** (real API calls on a fresh session; Begin resets the session):
 1. **Start.** "Ten memos. Twenty scoring decisions. One AI. One professor."
 2. **Choose policy.** The user picks A or B. Cards show load, catches and misses, with an italic trade-off line computed from the data.
 3. **Inspect & correct.**
@@ -368,7 +370,7 @@ cd frontend && npm install && npm run dev            # http://localhost:3000
 
 # checks
 .venv/bin/python data/authoring/build_fixtures.py     # deterministic rebuild (main + held-out)
-cd backend && ../.venv/bin/python -m pytest -q        # 75 passed
+cd backend && ../.venv/bin/python -m pytest -q        # 82 passed
 .venv/bin/python -m eval.run_eval --check             # all documented cases reproduce
 .venv/bin/python -m eval.run_eval --dataset heldout   # verifies manifest → prints PENDING_LIVE_RUN + command
 cd frontend && npx tsc --noEmit && npm run lint && npm run build
@@ -430,3 +432,12 @@ Earlier commits: `7bd5771` (initial build) and `1e56da5` (walkthrough, workflow,
 6. **Multi-reviewer workflow:** assignment, second-reader adjudication, and pooled anchors at 5–8%.
 7. **Accreditation exports:** Table 5-1 and the disclosure as DOCX with embedded citations.
 8. **Hygiene:** a full accessibility audit. (The 5 Dependabot alerts were fixed via npm overrides: `postcss` ^8.5.35 inside `next`, `rimraf` ^6.1.5 inside `flat-cache`; `npm audit` reports 0.)
+
+## Round 6 (audit and executive upgrade)
+
+- `/` is the Policy Lab; the walkthrough moved to `/walkthrough` (header link + right-edge side tab) with ungated ←/→ arrows.
+- `GET /api/pilot/heldout-status` (`backend/app/heldout.py`) + `HeldoutCard` on the Lab. No live run exists, so it shows PENDING with the command; it never fabricates numbers.
+- `confirmed_traces` in the evidence pack + `ProvenanceDrawer` (5-link chain). Exports omit sentence text.
+- `Cache-Control: no-store, private` on `/api/review/*` and `/api/governance/*`; 422/500 handlers and provider/validation errors never echo input text; `/api/health` reports mode, active cycle and live held-out availability.
+- `.env.example`, `render.yaml`, README deploy section; backend image now copies `eval/` (needed to score a live held-out file).
+- Tests: `backend/tests/test_provenance_security_and_heldout_status.py` (7).

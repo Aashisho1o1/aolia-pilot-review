@@ -8,10 +8,13 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from .config import Settings
 from .db import init_db
+from .heldout import latest_live_run
 from .llm_pipeline import ingest_run, load_run_file
 from .routers import auth_routes, governance_routes, pilot_routes, review_routes
 
@@ -53,9 +56,33 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                 samesite="lax", secure=settings.cookie_secure, path="/")
         return response
 
+    @app.middleware("http")
+    async def no_store_middleware(request: Request, call_next):  # noqa: ANN202
+        # Review and governance responses carry student text and audit data: never cache them.
+        response = await call_next(request)
+        if request.url.path.startswith(("/api/review/", "/api/governance/")):
+            response.headers["Cache-Control"] = "no-store, private"
+        return response
+
+    @app.exception_handler(RequestValidationError)
+    async def safe_validation_handler(_request: Request, exc: RequestValidationError) -> JSONResponse:
+        # FastAPI's default echoes the submitted input (rationales may quote student text). Return field paths only.
+        errors = [{"loc": list(e.get("loc", ())), "type": e.get("type"), "msg": e.get("msg")} for e in exc.errors()]
+        return JSONResponse(status_code=422, content={"detail": {"code": "VALIDATION_ERROR",
+                                                                 "message": "Request failed validation.", "errors": errors}})
+
+    @app.exception_handler(Exception)
+    async def safe_error_handler(_request: Request, exc: Exception) -> JSONResponse:
+        # Never echo exception text (it can contain artifact prose or prompt strings): class name only.
+        return JSONResponse(status_code=500, content={"detail": {"code": "INTERNAL_ERROR",
+                                                                 "message": "Unexpected server error.",
+                                                                 "error_class": type(exc).__name__}})
+
     @app.get("/api/health")
-    def health() -> dict[str, str]:
-        return {"status": "ok", "label": "Synthetic-Data Prototype"}
+    def health() -> dict[str, Any]:
+        return {"status": "ok", "label": "Synthetic-Data Prototype", "mode": "FROZEN_REPLAY" if settings.active_run_id.startswith("RUN-FROZEN") else "LIVE",
+                "active_cycle": settings.active_cycle_id,
+                "live_heldout_available": latest_live_run(settings.data_dir / "live_runs") is not None}
 
     app.include_router(auth_routes.router)
     app.include_router(pilot_routes.router)

@@ -262,7 +262,64 @@ Limitations. Synthetic data; small n; the frozen run reproduces documented failu
 # --------------------------------------------------------------------------- #
 # Evidence pack
 # --------------------------------------------------------------------------- #
-def evidence_pack(conn: sqlite3.Connection, ctx: EvalContext, visitor_session_id: str, policy: str = "B") -> dict[str, Any]:
+# Which sentence of the locked assignment prompt states each criterion's expectation (quoted verbatim, never paraphrased).
+PROMPT_REQUIREMENT_KEYS = {"C1": "technology-related strategic problem", "C2": "Support your analysis",
+                           "C3": "no oral presentation"}
+
+
+def prompt_requirements(prompt: str) -> dict[str, str | None]:
+    sentences = [x.strip() + ("" if x.strip().endswith(".") else ".") for x in prompt.split(". ") if x.strip()]
+    return {cid: next((x for x in sentences if key in x), None) for cid, key in PROMPT_REQUIREMENT_KEYS.items()}
+
+
+def confirmed_traces(conn: sqlite3.Connection, ctx: EvalContext, visitor_session_id: str,
+                     include_text: bool = True) -> list[dict[str, Any]]:
+    """Provenance for every faculty-recorded, non-anchor cohort decision in this visitor session.
+
+    Built at read time from the decision, proposal, artifact, rubric and ledger rows. Sentence text is returned only
+    in the authenticated response (never written to audit_events); `include_text=False` keeps IDs only (exports).
+    """
+    cycle = conn.execute("SELECT * FROM cycles WHERE id = ?", (ctx.run["cycle_id"],)).fetchone()
+    reqs = prompt_requirements(cycle["assignment_prompt"])
+    crit_names = {c["criterion_id"]: c["title"] for c in ctx.rubric["criteria"]}
+    rv = conn.execute("SELECT id FROM rubric_versions WHERE cycle_id = ?", (ctx.run["cycle_id"],)).fetchone()
+    cohort_ids = {p.id for p in ctx.cohort()}
+    out: list[dict[str, Any]] = []
+    for d in load_decisions(conn, visitor_session_id, ctx.run["cycle_id"], ctx.run["id"]):
+        if d["is_calibration_anchor"] or d["proposal_id"] not in cohort_ids:
+            continue
+        prop = conn.execute("SELECT scorer_subs_json FROM ai_proposals WHERE id = ?", (d["proposal_id"],)).fetchone()
+        art = conn.execute("SELECT title, sentences_json FROM artifacts WHERE id = ?", (d["artifact_id"],)).fetchone()
+        cited: list[str] = []
+        for sub in json.loads(prop["scorer_subs_json"]):
+            for sid in sub.get("cited_sentence_ids", []):
+                if sid not in cited:
+                    cited.append(sid)
+        by_id = {s["id"]: s["text"] for s in json.loads(art["sentences_json"])}
+        ev = conn.execute(
+            "SELECT seq, event_hash FROM audit_events WHERE visitor_session_id = ? AND entity_ref = ? "
+            "AND action IN ('FACULTY_CONFIRMED', 'FACULTY_OVERRIDDEN') ORDER BY seq LIMIT 1",
+            (visitor_session_id, d["proposal_id"])).fetchone()
+        reviewer = conn.execute("SELECT full_name FROM users WHERE id = ?", (d["reviewer_user_id"],)).fetchone()
+        out.append({
+            "decision_id": d["id"], "proposal_id": d["proposal_id"], "artifact_id": d["artifact_id"],
+            "anon_code": d["anon_code"], "artifact_title": art["title"],
+            "criterion_id": d["criterion_id"], "criterion_name": crit_names.get(d["criterion_id"]),
+            "ai_proposed_level": d["code_computed_level"], "final_level": d["final_level"],
+            "decision_type": d["decision_type"], "reason_code": d["reason_code"], "rationale": d["rationale"],
+            "reviewer_name": reviewer["full_name"] if reviewer else d["reviewer_user_id"], "decided_at": d["decided_at"],
+            "ledger_seq": ev["seq"] if ev else None, "ledger_event_hash": ev["event_hash"] if ev else None,
+            "rubric_version_id": rv["id"] if rv else None, "rubric_id": ctx.rubric["rubric_id"],
+            "rubric_sha256": ctx.run["rubric_sha256"],
+            "assignment_prompt_excerpt": reqs.get(d["criterion_id"]),
+            "cited_sentence_ids": cited,
+            "cited_sentences": [{"id": sid, "text": by_id.get(sid)} for sid in cited] if include_text else None,
+        })
+    return out
+
+
+def evidence_pack(conn: sqlite3.Connection, ctx: EvalContext, visitor_session_id: str, policy: str = "B",
+                  include_trace_text: bool = True) -> dict[str, Any]:
     from .metrics import policy_tradeoff
 
     agreement = agreement_panel(ctx)
@@ -284,5 +341,6 @@ def evidence_pack(conn: sqlite3.Connection, ctx: EvalContext, visitor_session_id
         "oversight": oversight,
         "disclosure_draft": disclosure,
         "table_5_1": table,
+        "confirmed_traces": confirmed_traces(conn, ctx, visitor_session_id, include_text=include_trace_text),
         "ledger": {"verification": oversight["ledger"], "events": events},
     }

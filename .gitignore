@@ -10,3 +10,4 @@ frontend/.next/
 .env
 .env.*
 *.tsbuildinfo
+!.env.example

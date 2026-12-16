@@ -87,7 +87,7 @@ export default function EvidencePage() {
 
   return (
     <Container>
-      <PageHead eyebrow="03 · Evidence Pack" title="What an accreditation reviewer can verify"
+      <PageHead eyebrow="03 · Evidence Pack / Stage 5 Close the Loop · Governance Ledger" title="What an accreditation reviewer can verify"
         sub="Measured oversight, an append-only hash chain, scope enforcement, and a Table 5-1 built only from confirmed decisions." />
       <DeltaStrip caption="Demo contains 1 calibration check; production norming uses 5–8% pooled across reviewers with both flawed-AI and correct-AI anchors."
         items={[
@@ -132,7 +132,7 @@ export default function EvidencePage() {
         ) : <p className="mt-4 border-y border-ink-200 py-3 text-[13px] text-ink-400">No cohort decisions recorded in this session yet.</p>}
       </section>
 
-      <Table51Preview table={pack.table_5_1} action={download} term={spine?.term_label} />
+      <Table51Preview table={pack.table_5_1} action={download} term={spine?.term_label} traces={pack.confirmed_traces ?? []} />
       <NextNav prev={{ href: "/review", label: "Faculty Review" }} next={{ href: "/workflow", label: "The 5-stage accreditation workflow" }} />
     </Container>
   );

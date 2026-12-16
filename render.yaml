@@ -1,0 +1,32 @@
+# Render blueprint: two Docker services. The browser only talks to the frontend; /api is rewritten server-side.
+services:
+  - type: web
+    name: pilot-review-backend
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: ALLOW_DEMO_TAMPER
+        value: "true"   # sandbox-only: edits this visitor's own chain; set "false" to disable
+      - key: PILOT_DB_PATH
+        value: /var/lib/pilot-review/pilot_review.db
+    disk:
+      name: pilot-review-sqlite
+      mountPath: /var/lib/pilot-review
+      sizeGB: 1
+  - type: web
+    name: pilot-review-frontend
+    runtime: docker
+    dockerfilePath: ./frontend/Dockerfile
+    dockerContext: ./frontend
+    envVars:
+      - key: BACKEND_URL
+        fromService:
+          type: web
+          name: pilot-review-backend
+          property: hostport

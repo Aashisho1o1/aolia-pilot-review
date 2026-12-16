@@ -1,7 +1,8 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
+import HeldoutCard from "@/components/HeldoutCard";
 import AgreementPanel from "@/components/AgreementPanel";
 import DiagnosticProbesCard from "@/components/DiagnosticProbesCard";
 import { Container, DeltaStrip, NextNav, PageHead } from "@/components/Flow";
@@ -13,6 +14,7 @@ import { api, ApiError, type CaseRef, type Policy, type Summary } from "@/lib/ap
 
 function PolicyLab() {
   const router = useRouter();
+  const pathname = usePathname();
   const params = useSearchParams();
   const initial = (["A", "B", "C"].includes(params.get("policy") ?? "") ? params.get("policy") : "B") as Policy;
   const [policy, setPolicy] = useState<Policy>(initial);
@@ -25,7 +27,7 @@ function PolicyLab() {
 
   function select(p: Policy) {
     setPolicy(p);
-    router.replace(`/lab?policy=${p}`, { scroll: false });
+    router.replace(`${pathname}?policy=${p}`, { scroll: false });
   }
   function inspect(c: CaseRef, p: Policy) {
     router.push(`/review?proposal=${encodeURIComponent(c.proposal_id)}&policy=${p}&from=false_clear`);
@@ -42,7 +44,7 @@ function PolicyLab() {
 
   return (
     <Container>
-      <PageHead eyebrow="01 · Policy Lab" title="Which AI grades need a professor’s second look?"
+      <PageHead eyebrow="01 · Policy Lab / Cycle 1 AI Pilot Loop" title="Which AI grades need a professor’s second look?"
         sub="Ten synthetic memos, twenty AI-scored decisions, one stored run. Switch policies to replay the same run."
         action={<p className="font-mono text-[11px] text-ink-400">{data.run_provenance_label} · rubric <Hash value={data.run.rubric_sha256} /></p>} />
       <DeltaStrip items={[
@@ -66,11 +68,12 @@ function PolicyLab() {
         come from its combined rule set—blind Critic disagreement plus entailment NO—not from the Critic alone; no ablation was run.
         Signal diagnostic: the Critic’s own flags ({data.critic.critic_flags}) overlap {data.critic.critic_consequential_caught}/{data.critic.consequential_total} consequential disagreements.
       </p>
+      <HeldoutCard authored={sel} />
       <AgreementPanel agreement={data.agreement} />
       <DiagnosticProbesCard probes={data.probes} patternRows={data.pattern_counts.rows} patternNote={data.pattern_counts.note}
         patternSource={data.pattern_counts.source} />
       <PreflightMismatchBanner items={data.preflight_mismatches} />
-      <NextNav prev={{ href: "/", label: "Guided walkthrough" }} next={{ href: `/review?policy=${policy}`, label: "Inspect the missed case in Faculty Review" }} />
+      <NextNav prev={{ href: "/walkthrough", label: "Guided walkthrough" }} next={{ href: `/review?policy=${policy}`, label: "Inspect the missed case in Faculty Review" }} />
     </Container>
   );
 }

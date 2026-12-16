@@ -13,6 +13,7 @@ export const WORKSPACE = [
 ] as const;
 
 export function workspaceIndex(pathname: string): number {
+  if (pathname === "/") return 0; // the Policy Lab is the landing page
   return WORKSPACE.findIndex((s) => pathname.startsWith(s.href));
 }
 
@@ -21,8 +22,6 @@ function Brand({ href }: { href: string }) {
     <Link href={href} className="flex items-center gap-2.5">
       <span className="brand-emblem" aria-hidden />
       <span className="whitespace-nowrap font-serif text-[17px] font-medium text-ink-950">Pilot Review</span>
-      <span className="hidden h-3.5 w-px bg-ink-200 sm:block" aria-hidden />
-      <span className="eyebrow hidden sm:inline">Synthetic Prototype</span>
     </Link>
   );
 }
@@ -85,7 +84,7 @@ function ReviewerSwitch({ me, busy, onSwitch }: { me: Me | null; busy: boolean; 
 export default function Header() {
   const pathname = usePathname();
   const cur = workspaceIndex(pathname);
-  const walkthrough = pathname === "/";
+  const walkthrough = pathname.startsWith("/walkthrough");
   const [me, setMe] = useState<Me | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -107,18 +106,21 @@ export default function Header() {
         <div className="mx-auto flex h-14 max-w-[1240px] items-center justify-between gap-4 px-6 sm:grid sm:grid-cols-[1fr_auto_1fr]">
           <Brand href="/" />
           <span className="eyebrow hidden sm:block">Guided Walkthrough</span>
-          <Link href="/lab" className="justify-self-end whitespace-nowrap text-[13px] text-ink-600 hover:text-ink-950">Open workspace →</Link>
+          <Link href="/" className="justify-self-end whitespace-nowrap text-[13px] text-ink-600 hover:text-ink-950">Open workspace →</Link>
         </div>
       </header>
     );
   }
 
   return (
+    <>
     <header className="sticky top-0 z-20 border-b border-ink-200 bg-paper-100/95 backdrop-blur-sm">
       <div className="mx-auto flex h-14 max-w-[1240px] items-center gap-6 px-6">
         <Brand href="/" />
         <div className="hidden flex-1 justify-center md:flex"><Rail cur={cur} /></div>
         <div className="ml-auto flex items-center gap-4 md:ml-0">
+          <Link href="/walkthrough" className="hidden text-[13px] text-ink-600 hover:text-ink-950 lg:inline">Guided walkthrough</Link>
+          <span className="hidden h-4 w-px bg-ink-200 lg:block" aria-hidden />
           <Link href="/workflow" aria-current={pathname.startsWith("/workflow") ? "page" : undefined}
             className={`text-[13px] ${pathname.startsWith("/workflow") ? "font-medium text-ink-950" : "text-ink-600 hover:text-ink-950"}`}>Workflow</Link>
           <span className="h-4 w-px bg-ink-200" aria-hidden />
@@ -129,7 +131,16 @@ export default function Header() {
           </button>
         </div>
       </div>
-      <div className="flex h-10 items-center overflow-x-auto border-t border-ink-200 px-6 md:hidden"><Rail cur={cur} compact /></div>
+      <div className="flex h-10 items-center gap-4 overflow-x-auto border-t border-ink-200 px-6 md:hidden">
+        <Rail cur={cur} compact />
+        <Link href="/walkthrough" className="ml-auto shrink-0 whitespace-nowrap text-[12px] text-indigo-600">Walkthrough →</Link>
+      </div>
     </header>
+      {/* Side tab: the guided walkthrough is always one click away, without taking the landing page. */}
+    <Link href="/walkthrough"
+      className="fixed right-0 top-1/2 z-20 hidden -translate-y-1/2 rounded-l-[2px] border border-r-0 border-ink-200 bg-paper-50 px-2 py-4 font-mono text-[11px] uppercase tracking-[0.14em] text-ink-600 transition-colors [writing-mode:vertical-rl] hover:border-indigo-600 hover:text-indigo-600 md:block">
+      Guided walkthrough →
+    </Link>
+    </>
   );
 }

@@ -91,7 +91,7 @@ function ReviewWorkbench() {
 
   return (
     <Container>
-      <PageHead eyebrow="02 · Faculty Review" title="Confirm or correct, one decision at a time"
+      <PageHead eyebrow="02 · Faculty Review / Stage 2 Baseline · Faculty Gate 2" title="Confirm or correct, one decision at a time"
         sub="The AI proposes; faculty decide. Open an item, read the cited sentences, and record a reasoned decision."
         action={
           <label className="flex items-center gap-2 text-[13px] text-ink-600">Policy

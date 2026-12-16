@@ -163,12 +163,27 @@ def parse_json_object(raw: str) -> dict[str, Any]:
     return obj
 
 
+def _provider_error_text(exc: Exception) -> str:
+    """Error class and HTTP status only; SDK messages can echo request content (prompts contain student text)."""
+    status = getattr(exc, "status_code", None)
+    return f"{type(exc).__name__}" + (f" status={status}" if status is not None else "")
+
+
+def safe_validation_summary(exc: ValidationError) -> str:
+    """Field paths, error types and messages only. Never the offending input, which may quote student text."""
+    parts = [f"{'.'.join(str(x) for x in e.get('loc', ()))}: {e.get('type')} ({e.get('msg')})"
+             for e in exc.errors(include_input=False, include_url=False)]
+    return "; ".join(parts)[:600]
+
+
 def validate_model_output(raw: str | dict[str, Any], artifact: dict[str, Any], criterion: dict[str, Any]) -> ValidationResult:
     """Schema validation + server-side evidence checks against the artifact and rubric."""
     try:
         obj = parse_json_object(raw) if isinstance(raw, str) else raw
         out = CriterionModelOutput.model_validate(obj)
-    except (ValueError, ValidationError) as exc:
+    except ValidationError as exc:
+        return ValidationResult(ok=False, output=None, errors=[f"schema: {safe_validation_summary(exc)}"])
+    except ValueError as exc:  # our own parse messages only (no model text)
         return ValidationResult(ok=False, output=None, errors=[f"schema: {exc}".replace("\n", " ")[:600]])
 
     errors: list[str] = []
@@ -259,9 +274,9 @@ class OpenAIProvider:
                 response_format={"type": "json_object"},
             )
         except openai.APITimeoutError as exc:
-            raise ProviderError("TIMEOUT", str(exc)) from exc
+            raise ProviderError("TIMEOUT", _provider_error_text(exc)) from exc
         except openai.APIError as exc:
-            raise ProviderError("API_ERROR", str(exc)) from exc
+            raise ProviderError("API_ERROR", _provider_error_text(exc)) from exc
         choice = resp.choices[0]
         if getattr(choice.message, "refusal", None):
             raise ProviderError("REFUSAL", choice.message.refusal)
@@ -293,9 +308,9 @@ class AnthropicProvider:
                 messages=messages,
             )
         except anthropic.APITimeoutError as exc:
-            raise ProviderError("TIMEOUT", str(exc)) from exc
+            raise ProviderError("TIMEOUT", _provider_error_text(exc)) from exc
         except anthropic.APIError as exc:
-            raise ProviderError("API_ERROR", str(exc)) from exc
+            raise ProviderError("API_ERROR", _provider_error_text(exc)) from exc
         if resp.stop_reason == "refusal":
             raise ProviderError("REFUSAL", "model refused")
         return "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")

@@ -13,6 +13,8 @@ from ..db import transaction
 from ..ledger import append_event
 from ..llm_pipeline import ingest_run, load_run_file, make_provider, run_live
 from ..metrics import load_context, pilot_summary
+from ..heldout import heldout_status
+from ..reporting import prompt_requirements
 from ..schemas import LiveRunRequest
 from ..segmentation import sha256_canonical, sha256_hex
 
@@ -36,11 +38,6 @@ def preflight(ctx: RequestCtx) -> list[dict[str, Any]]:
     return json.loads(row["value"]) if row else []
 
 
-# Which sentence of the locked assignment prompt states each criterion's expectation (quoted verbatim, never paraphrased).
-PROMPT_REQUIREMENT_KEYS = {"C1": "technology-related strategic problem", "C2": "Support your analysis",
-                           "C3": "no oral presentation"}
-
-
 def provenance_spine(ctx: RequestCtx) -> dict[str, Any]:
     """Additive: the single provenance thread (learning goal → locked rubric + prompt → criterion → decision)."""
     cycle = ctx.conn.execute("SELECT * FROM cycles WHERE id = ?", (ctx.settings.active_cycle_id,)).fetchone()
@@ -49,8 +46,7 @@ def provenance_spine(ctx: RequestCtx) -> dict[str, Any]:
     fx = json.loads((ctx.settings.data_dir / "cycle_fixture.json").read_text(encoding="utf-8"))
     term = next((c.get("term_label") for c in fx["cycles"] if c["id"] == cycle["id"]), None)
     prompt = cycle["assignment_prompt"]
-    sentences = [x.strip() + ("" if x.strip().endswith(".") else ".") for x in prompt.split(". ") if x.strip()]
-    reqs = {cid: next((x for x in sentences if key in x), None) for cid, key in PROMPT_REQUIREMENT_KEYS.items()}
+    reqs = prompt_requirements(prompt)
     return {
         "learning_goal_code": cycle["learning_goal_code"], "learning_goal_text": cycle["learning_goal_text"],
         "term_label": term, "course_code": cycle["course_code"],
@@ -69,6 +65,12 @@ def summary(request: Request, policy: str = Query("B", pattern="^[ABC]$"), ctx: 
     return {**data, "preflight_mismatches": preflight(ctx), "spine": provenance_spine(ctx),
             "run_provenance_label": "AUTHORED_SYNTHETIC_REPLAY" if run_row["mode"] == "FROZEN_REPLAY" else "LIVE_MODEL_OUTPUT",
             "provenance_label": "SYNTHETIC_DATA_PROTOTYPE"}
+
+
+@router.get("/heldout-status")
+def heldout_status_endpoint(ctx: RequestCtx = Depends(get_ctx)) -> dict[str, Any]:
+    require_cycle_access(ctx, ctx.settings.active_cycle_id, "READ_PILOT_SUMMARY", "heldout-status")
+    return heldout_status(ctx.settings.data_dir)
 
 
 @router.post("/run-live")

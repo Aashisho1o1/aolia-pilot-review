@@ -1,12 +1,18 @@
-import type { Placeholder, Table51 } from "@/lib/api";
+"use client";
+
+import { useState } from "react";
+import type { ConfirmedTrace, Placeholder, Table51 } from "@/lib/api";
+import ProvenanceDrawer from "@/components/ProvenanceDrawer";
 import { LEVEL_SHORT } from "@/lib/api";
 
 function Human({ p }: { p: Placeholder }) {
   return <span className="font-serif text-[14px] italic text-ink-400">{p.placeholder}</span>;
 }
 
-export default function Table51Preview({ table, action, term }: { table: Table51; action?: React.ReactNode; term?: string | null }) {
+export default function Table51Preview({ table, action, term, traces }: { table: Table51; action?: React.ReactNode; term?: string | null; traces?: ConfirmedTrace[] }) {
   const ind = table.indirect_measure;
+  const [open, setOpen] = useState(false);
+  const n = traces?.length ?? 0;
   return (
     <section aria-labelledby="t51-h">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -18,6 +24,9 @@ export default function Table51Preview({ table, action, term }: { table: Table51
               {table.decision_progress.confirmed_count} confirmed · {table.decision_progress.pending_count} pending · {table.decision_progress.eligible_count} eligible decisions
             </p>
           ) : null}
+          {traces ? (n > 0
+            ? <button type="button" className="link mt-2 text-[13px]" onClick={() => setOpen(true)}>Trace to source evidence ({n}) →</button>
+            : <p className="mt-2 text-[12px] text-ink-400">No confirmed decisions yet. Record one in <a className="link" href="/review">Faculty Review</a> to trace it back to the student’s sentences.</p>) : null}
         </div>
         {action}
       </div>
@@ -80,6 +89,7 @@ export default function Table51Preview({ table, action, term }: { table: Table51
         </table>
       </div>
       <ul className="mt-3 space-y-1 text-[11px] text-ink-400">{table.notes.map((n) => <li key={n}>— {n}</li>)}</ul>
+      {traces ? <ProvenanceDrawer traces={traces} open={open} onClose={() => setOpen(false)} /> : null}
     </section>
   );
 }

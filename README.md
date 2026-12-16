@@ -76,7 +76,7 @@ SESSION_SECRET=$(openssl rand -hex 32) docker compose up --build    # http://loc
 ### Tests and evaluation
 
 ```bash
-cd backend && ../.venv/bin/python -m pytest -q          # 75 tests
+cd backend && ../.venv/bin/python -m pytest -q          # 82 tests
 cd .. && .venv/bin/python -m eval.run_eval --check       # regenerates EVAL_REPORT.md and asserts every diagnostic case
 cd frontend && npm run typecheck && npm run lint && npm run build
 ```
@@ -85,7 +85,9 @@ cd frontend && npm run typecheck && npm run lint && npm run build
 
 ## Start here
 
-- **`/`**: a six-step guided walkthrough (Start → Choose policy → Inspect & correct → Calibrate → Prove → Done). You pick Policy A or B, correct ART-02 [S12], decide the calibration item blind, then break and verify the hash chain. It makes real API calls on a fresh session.
+- **`/`**: the Policy Lab workspace (same as `/lab`), including the Out-of-Sample Held-Out Verification card (`GET /api/pilot/heldout-status`; *Pending live run* plus the exact command until a live run exists).
+- **`/walkthrough`**: an optional six-step guided story, linked from the header and a side tab. Back/next arrows (and ←/→ keys) move freely; answering is optional and Policy B is preselected. Decisions made there are real API calls on a fresh session.
+- **`/evidence`**: Table 5-1 now has "Trace to source evidence (N) →", a drawer that walks each confirmed decision back through reviewer, ledger hash, rubric hash and assignment requirement to the cited sentences (`confirmed_traces` in the evidence pack; the downloaded JSON keeps sentence IDs only).
 - **Workspace** (`01 Policy Lab` `/lab`, `02 Faculty Review` `/review`, `03 Evidence Pack` `/evidence`): the detailed screens.
 - **`/workflow`**: one provenance spine (learning goal → locked rubric + assignment prompt hashes → criterion · sentence → faculty decision → Table 5-1 and audit trail), the two loops (institutional learning across terms vs. this Cycle 1 AI pilot), and five stages: Setup, Baseline, Gap Analysis & Intervention, Remeasure, Close the Loop, each tagged with what is built. A toggle, "Show vertical-AI document patterns" (off by default), shows patterns that could speed a stage up: Reducto (normalized bounding boxes, confidence, spreadsheet-cell citations, empty-citation fallback), Hebbia Matrix / Harvey Vault / Legora Tabular Review grids, EvenUp-style missing-document checks, and permission passthrough as Legora describes for NetDocuments. These come from public vendor material, some of it vendor claims; nothing is integrated and there is no affiliation.
 
@@ -164,6 +166,10 @@ The import validates levels, coverage, and artifact IDs, then writes `data/human
 
 Seeded reviewer accounts (demo credentials, used through the header switcher): `fac_vance` (Dr. Elena Vance · AoL Chair) and `fac_patel` (Prof. Marcus Patel · Faculty Reviewer).
 
+## Deploying (Render)
+
+`render.yaml` defines two Docker services: the FastAPI backend (SQLite on a 1 GB persistent disk, `SESSION_SECRET` generated, `COOKIE_SECURE=true`, health check `/api/health`) and the Next.js frontend, whose `BACKEND_URL` points at the backend over Render's private network (`/api` is rewritten server-side, so the browser stays same-origin). Copy `.env.example` for local overrides; never commit `.env`. API keys are needed only for a live held-out run and stay unset in the hosted demo, which shows the held-out card as *Pending live run*.
+
 ## Repository layout
 
 ```
@@ -171,7 +177,7 @@ data/                cycle_fixture.json, artifacts.json, blind_human_ratings.csv
 data/heldout/        held-out memos, frozen references, manifest.json (SHA-256 pinned)
 data/authoring/      build_fixtures.py + build_heldout.py: single source for every fixture (deterministic; asserts IDs and levels)
 backend/app/         FastAPI app, eval core, prompts/ (template hashes pinned in each run)
-backend/tests/       75 pytest tests
+backend/tests/       82 pytest tests
 eval/                run_eval.py (frozen/live/import CLI), tamper_demo.py
 frontend/src/        app/ (walkthrough, 3 workspace screens, workflow), components/, lib/api.ts
 ```

@@ -1,0 +1,23 @@
+# One-command local run:  SESSION_SECRET=$(openssl rand -hex 32) docker compose up --build
+# Then open http://localhost:3000  (Synthetic-Data Prototype; frozen replay, no API keys needed)
+services:
+  backend:
+    build: { context: ., dockerfile: backend/Dockerfile }
+    environment:
+      SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET (e.g. openssl rand -hex 32)}
+      ALLOW_DEMO_TAMPER: ${ALLOW_DEMO_TAMPER:-true}
+      ENABLE_LIVE_INFERENCE: ${ENABLE_LIVE_INFERENCE:-false}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      CORS_ORIGINS: http://localhost:3000
+    volumes: [pilot-db:/var/lib/pilot-review]
+    ports: ["8000:8000"]
+  frontend:
+    build:
+      context: frontend
+      args: { BACKEND_URL: http://backend:8000 }
+    environment: { BACKEND_URL: http://backend:8000 }
+    depends_on: [backend]
+    ports: ["3000:3000"]
+volumes:
+  pilot-db:

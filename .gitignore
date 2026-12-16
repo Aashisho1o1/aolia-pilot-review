@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+backend/*.db
+backend/*.db-wal
+backend/*.db-shm
+node_modules/
+frontend/.next/
+.env
+.env.*
+*.tsbuildinfo

@@ -19,6 +19,7 @@ from app.llm_pipeline import ingest_run, run_live  # noqa: E402
 from app.metrics import load_context, pilot_summary  # noqa: E402
 from app.segmentation import sha256_hex  # noqa: E402
 from eval import run_eval  # noqa: E402
+from conftest import by_code, decide  # noqa: E402
 
 HELDOUT = DEFAULT_DATA_DIR / "heldout"
 
@@ -98,6 +99,38 @@ def test_budget_status_and_dominance(summary):
     assert c["dominated_by"] == "B"
     assert c["dominance_note"] == "Adds 2 deep reviews (+29% load vs. B) for 0 additional consequential catches on this set."
     assert a["dominated_by"] is None and b["dominated_by"] is None
+
+
+# --------------------------------------------------------------------------- #
+# Recall and precision share one (consequential) numerator; the broader yield is kept separately
+# --------------------------------------------------------------------------- #
+@pytest.mark.parametrize("policy,caught,routed,yield_num", [("A", 1, 3, 2), ("B", 3, 7, 5), ("C", 3, 9, 5)])
+def test_consequential_precision_matches_recall_numerator(summary, policy, caught, routed, yield_num):
+    p = _pol(summary, policy)
+    assert p["consequential_disagreements_caught"] == p["consequential_precision_num"] == caught
+    assert p["consequential_precision_den"] == p["cases_routed_deep_review"] == routed
+    assert p["consequential_precision"] == round(caught / routed, 3)
+    assert (p["any_disagreement_yield_num"], p["any_disagreement_yield_den"]) == (yield_num, routed)
+    # Legacy keys unchanged (API compatibility): `precision` is the any-disagreement yield.
+    assert p["precision_numerator"] == p["any_disagreement_yield_num"]
+    assert p["precision"] == p["any_disagreement_yield"]
+    assert p["consequential_precision_num"] <= p["any_disagreement_yield_num"]
+
+
+def test_table51_reports_confirmed_pending_eligible(client):
+    t = client.get("/api/governance/evidence-pack?policy=B").json()["table_5_1"]
+    assert t["decision_progress"] == {"confirmed_count": 0, "eligible_count": 20, "pending_count": 20}
+    target = by_code(client, "ART-01", "C1")
+    assert decide(client, target["proposal_id"]).status_code == 200
+    t = client.get("/api/governance/evidence-pack?policy=B").json()["table_5_1"]
+    prog = t["decision_progress"]
+    assert prog["confirmed_count"] + prog["pending_count"] == prog["eligible_count"] == 20
+    assert prog["confirmed_count"] == 1
+    c1 = next(r for r in t["rows"] if r["criterion_id"] == "C1")["direct_results"]
+    assert (c1["confirmed_count"], c1["pending_count"], c1["eligible_count"]) == (1, 9, 10)
+    assert "(9 pending · 10 eligible decisions)" in c1["display"]
+    for r in t["rows"]:
+        assert r["faculty_interpretation"]["placeholder"] == "Faculty to Complete"
 
 
 # --------------------------------------------------------------------------- #

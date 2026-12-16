@@ -58,8 +58,9 @@ function PolicyLab() {
       <PolicyComparisonTable policies={data.policies} selected={policy} definition={data.consequential_disagreement_definition}
         onSelect={select} onInspect={inspect} />
       <p className="-mt-6 max-w-3xl text-[12px] leading-relaxed text-sumi-400">
-        Blind Critic alone: {data.critic.critic_flags} flags, {data.critic.critic_precision_numerator} where the AI truly differed from the
-        reference; caught {data.critic.critic_consequential_caught}/{data.critic.consequential_total} consequential disagreements.
+        Recall and consequential precision share one numerator (consequential disagreements caught). Policy B’s extra catches
+        come from its combined rule set—blind Critic disagreement plus entailment NO—not from the Critic alone; no ablation was run.
+        Signal diagnostic: the Critic’s own flags ({data.critic.critic_flags}) overlap {data.critic.critic_consequential_caught}/{data.critic.consequential_total} consequential disagreements.
       </p>
       <AgreementPanel agreement={data.agreement} />
       <DiagnosticProbesCard probes={data.probes} patternRows={data.pattern_counts.rows} patternNote={data.pattern_counts.note}

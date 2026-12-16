@@ -276,6 +276,15 @@ def policy_tradeoff(ctx: EvalContext, policy: str, flag_budget_pct: float = DEFA
         "recall": round(len(caught) / len(cd), 3) if cd else None,
         "precision": round(len(useful) / len(routed), 3) if routed else None,
         "precision_numerator": len(useful),
+        # Matching-numerator precision (additive): consequential disagreements caught ÷ routed items,
+        # so recall and precision share one definition. The legacy `precision` above is the broader
+        # any-disagreement yield, kept under its old key for API compatibility and aliased explicitly.
+        "consequential_precision": round(len(caught) / len(routed), 3) if routed else None,
+        "consequential_precision_num": len(caught),
+        "consequential_precision_den": len(routed),
+        "any_disagreement_yield": round(len(useful) / len(routed), 3) if routed else None,
+        "any_disagreement_yield_num": len(useful),
+        "any_disagreement_yield_den": len(routed),
         "caught_cases": [_case(p, ctx, r) for p, r in caught],
         "false_clears": [_case(p, ctx, r) for p, r in missed],
         # Directional split (additive). Inflationary misses are the accreditation-safety risk.

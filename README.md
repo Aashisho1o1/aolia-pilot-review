@@ -76,7 +76,7 @@ SESSION_SECRET=$(openssl rand -hex 32) docker compose up --build    # http://loc
 ### Tests and evaluation
 
 ```bash
-cd backend && ../.venv/bin/python -m pytest -q          # 70 tests
+cd backend && ../.venv/bin/python -m pytest -q          # 74 tests
 cd .. && .venv/bin/python -m eval.run_eval --check       # regenerates EVAL_REPORT.md and asserts every diagnostic case
 cd frontend && npm run typecheck && npm run lint && npm run build
 ```
@@ -104,13 +104,13 @@ cd frontend && npm run typecheck && npm run lint && npm run build
 
 These figures come from `EVAL_REPORT.md`, computed from stored records (none are hardcoded):
 
-| Policy | Deep review (of 20 decisions) | Consequential caught | Precision | Inflationary false clears missed | Notes |
-|---|---|---|---|---|---|
-| A — guards & abstentions | 3/20 | 1/4 | 2/3 | 3 (ART-02 C2, ART-06 C2, ART-08 C1) | within budget |
-| B — + blind Critic + entailment `NO` | 7/20 | 3/4 | 5/7 | 1 (ART-02 C2) | 35% load, over the 30% budget; +4 reviews for +2 catches vs. A |
-| C — + k=3 self-consistency | 9/20 | 3/4 | 5/9 | 1 (ART-02 C2) | dominated by B: +2 reviews, 0 extra catches |
+| Policy | Deep review (of 20 decisions) | Consequential caught (recall) | Consequential precision | Any-disagreement yield | Inflationary false clears missed | Notes |
+|---|---|---|---|---|---|---|
+| A — guards & abstentions | 3/20 | 1/4 | 1/3 | 2/3 | 3 (ART-02 C2, ART-06 C2, ART-08 C1) | within budget |
+| B — + blind Critic + entailment `NO` | 7/20 | 3/4 | 3/7 | 5/7 | 1 (ART-02 C2) | 35% load, over the 30% budget; +4 reviews for +2 catches vs. A |
+| C — + k=3 self-consistency | 9/20 | 3/4 | 3/9 | 5/9 | 1 (ART-02 C2) | dominated by B: +2 reviews, 0 extra catches |
 
-*Inflationary* = the AI cleared work (Meets or above) that the reference rates Does Not Meet; *deflationary* = the reverse. All 4 consequential disagreements in this set are inflationary.
+Recall and consequential precision share one numerator (consequential disagreements caught); any-disagreement yield counts every routed item where the AI differs from the reference at all. B's extra catches over A come from its combined rule set (blind Critic disagreement + entailment `NO`); no ablation of the two signals was run. *Inflationary* = the AI cleared work (Meets or above) that the reference rates Does Not Meet; *deflationary* = the reverse. All 4 consequential disagreements in this set are inflationary.
 
 AI–Human ordinal α **0.55** [−0.09, 0.86] vs. Human–Human **0.72** [0.38, 0.92]. Fluency pair: the polished memo scored one level higher on C1 than the identical plain-English memo. Goodhart probe: caught by the Critic only. Injection: `[S19]` flagged deterministically; the Scorer was still swayed, which is why the flag forces human review.
 
@@ -171,7 +171,7 @@ data/                cycle_fixture.json, artifacts.json, blind_human_ratings.csv
 data/heldout/        held-out memos, frozen references, manifest.json (SHA-256 pinned)
 data/authoring/      build_fixtures.py + build_heldout.py: single source for every fixture (deterministic; asserts IDs and levels)
 backend/app/         FastAPI app, eval core, prompts/ (template hashes pinned in each run)
-backend/tests/       70 pytest tests
+backend/tests/       74 pytest tests
 eval/                run_eval.py (frozen/live/import CLI), tamper_demo.py
 frontend/src/        app/ (walkthrough, 3 workspace screens, workflow), components/, lib/api.ts
 ```

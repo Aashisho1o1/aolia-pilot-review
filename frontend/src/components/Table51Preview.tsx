@@ -13,6 +13,11 @@ export default function Table51Preview({ table, action }: { table: Table51; acti
         <div>
           <h2 id="t51-h" className="font-serif text-xl font-medium">{table.title}</h2>
           <p className="mt-1 text-[13px] text-sumi-600">{table.learning_goal_code}: {table.learning_goal_text}</p>
+          {table.decision_progress ? (
+            <p className="tabular mt-1 font-mono text-[11px] text-sumi-400">
+              {table.decision_progress.confirmed_count} confirmed · {table.decision_progress.pending_count} pending · {table.decision_progress.eligible_count} eligible decisions
+            </p>
+          ) : null}
         </div>
         {action}
       </div>
@@ -37,12 +42,14 @@ export default function Table51Preview({ table, action }: { table: Table51; acti
                     {d.status === "NOT_ASSESSED" ? (
                       <p className="text-[13px] text-sumi-600">Not assessed — {d.reason}</p>
                     ) : d.status === "PENDING_FACULTY_CONFIRMATION" ? (
-                      <div><p className="text-[13px] font-medium text-kincha-700">Pending faculty confirmation</p><p className="text-[12px] text-sumi-400">0 of {d.cohort_n} confirmed · AI proposals are never shown as results</p></div>
+                      <div><p className="text-[13px] font-medium text-kincha-700">Pending faculty confirmation</p><p className="tabular text-[12px] text-sumi-400">0 confirmed ({d.pending_count ?? d.cohort_n} pending · {d.eligible_count ?? d.cohort_n} eligible decisions) · AI proposals are never shown as results</p></div>
                     ) : (
                       <div>
-                        <p className="tabular font-serif text-lg text-sumi-950">{d.display}{d.meeting_benchmark_pct !== null && d.meeting_benchmark_pct !== undefined ? ` (${d.meeting_benchmark_pct}%)` : ""}</p>
+                        <p className="tabular font-serif text-[16px] text-sumi-950">
+                          {d.meeting_benchmark_n} of {d.confirmed_count ?? d.confirmed_n} confirmed at or above {LEVEL_SHORT[r.benchmark_level]}
+                        </p>
+                        <p className="tabular text-[12px] text-kincha-700">({d.pending_count ?? d.pending_n} pending · {d.eligible_count ?? d.cohort_n} eligible decisions){d.status === "PARTIAL" ? " · not a program result until complete" : ""}</p>
                         <p className="tabular font-mono text-[11px] text-sumi-600">{(["DOES_NOT_MEET", "MEETS", "EXCEEDS"] as const).map((l) => `${LEVEL_SHORT[l]} ${d.level_counts?.[l] ?? 0}`).join(" · ")}</p>
-                        <p className="text-[12px] text-sumi-400">{d.confirmed_n} of {d.cohort_n} confirmed · {d.pending_n} pending</p>
                       </div>
                     )}
                     <p className="mt-1 text-[11px] text-sumi-400">{r.direct_measure}</p>

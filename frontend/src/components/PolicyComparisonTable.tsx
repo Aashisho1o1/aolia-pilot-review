@@ -12,7 +12,7 @@ interface Props {
   onInspect: (c: CaseRef, policy: Policy) => void;
 }
 
-const NAMES: Record<Policy, string> = { A: "Deterministic guards only", B: "Guards + blind second check", C: "B + self-consistency" };
+const NAMES: Record<Policy, string> = { A: "Deterministic guards only", B: "Guards + blind Critic + entailment", C: "B + self-consistency" };
 
 export default function PolicyComparisonTable({ policies, selected, definition, onSelect, onInspect }: Props) {
   return (
@@ -30,7 +30,7 @@ export default function PolicyComparisonTable({ policies, selected, definition, 
               <th className="th">Review policy</th>
               <th className="th text-right">Deep review (of 20 decisions)</th>
               <th className="th text-right">Consequential caught (recall)</th>
-              <th className="th text-right">Precision</th>
+              <th className="th text-right" title="Consequential disagreements caught ÷ routed items (same numerator as recall)">Consequential precision</th>
               <th className="th text-right">Inflationary false clears missed</th>
             </tr>
           </thead>
@@ -62,8 +62,11 @@ export default function PolicyComparisonTable({ policies, selected, definition, 
                     <div className="text-[12px] text-sumi-400">{pct(p.recall)}</div>
                   </td>
                   <td className="td text-right">
-                    <div className="tabular font-serif text-lg text-sumi-950">{p.precision_numerator}<span className="text-sumi-400">/{p.cases_routed_deep_review}</span></div>
-                    <div className="text-[12px] text-sumi-400">{pct(p.precision)}</div>
+                    <div className="tabular font-serif text-lg text-sumi-950">{p.consequential_precision_num}<span className="text-sumi-400">/{p.consequential_precision_den}</span></div>
+                    <div className="text-[12px] text-sumi-400">{pct(p.consequential_precision)}</div>
+                    <div className="tabular text-[11px] text-sumi-400" title="Routed items where the AI differs from the reference at all ÷ routed items">
+                      {p.any_disagreement_yield_num}/{p.any_disagreement_yield_den} any disagreement
+                    </div>
                   </td>
                   <td className="td text-right">
                     {p.inflationary_false_clears_count === 0 || !first ? (

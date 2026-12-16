@@ -222,10 +222,10 @@ function StepChoose({ a, b, policy, onPick }: { a: PolicyRow; b: PolicyRow; poli
       <Lead>Both policies replay the same AI run. Choose the one you would pilot.</Lead>
       <div role="radiogroup" aria-label="Review policy" className="mt-8 grid gap-4 sm:grid-cols-2">
         <PolicyCard p={a} title="Deterministic Guards Only" selected={policy === "A"} onPick={() => onPick("A")} />
-        <PolicyCard p={b} title="Guards + Blind Second Check" selected={policy === "B"} onPick={() => onPick("B")} />
+        <PolicyCard p={b} title="Guards + Blind Critic + Evidence Check" selected={policy === "B"} onPick={() => onPick("B")} />
       </div>
       <blockquote className="mt-8 border-l border-sumi-300 pl-4 font-serif text-[16px] italic leading-relaxed text-sumi-800">
-        Policy B catches {extraCatches} more consequential error{extraCatches === 1 ? "" : "s"} on this replay, and asks faculty to
+        Policy B’s combined rule set—blind Critic disagreement plus the entailment check—catches {extraCatches} more consequential error{extraCatches === 1 ? "" : "s"} on this replay, and asks faculty to
         review {extraReviews} more decisions deeply ({b.budget_status.load_pct.toFixed(0)}%, above a {b.budget_status.budget_pct.toFixed(0)}%
         budget). Would you spend that review time in Cycle 1?
       </blockquote>

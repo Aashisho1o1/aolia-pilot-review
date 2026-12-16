@@ -31,6 +31,8 @@ export interface PolicyRow {
   consequential_disagreements_total: number; consequential_disagreements_caught: number;
   consequential_disagreements_missed: number; recall: number | null; precision: number | null;
   precision_numerator: number; caught_cases: CaseRef[]; false_clears: CaseRef[];
+  consequential_precision: number | null; consequential_precision_num: number; consequential_precision_den: number;
+  any_disagreement_yield: number | null; any_disagreement_yield_num: number; any_disagreement_yield_den: number;
   inflationary_total: number; inflationary_false_clears_count: number; inflationary_false_clear_ids: string[];
   deflationary_errors_count: number; deflationary_missed_count: number;
   budget_status: { routed: number; denominator: number; load_pct: number; budget_pct: number; over_budget: boolean;
@@ -185,12 +187,14 @@ export interface Table51Row {
   learning_goal_code: string; criterion_id: string; criterion_title: string; benchmark_level: Level; direct_measure: string;
   direct_results: {
     status: string; display?: string; reason?: string; confirmed_n?: number; cohort_n?: number; pending_n?: number;
+    confirmed_count?: number; pending_count?: number; eligible_count?: number;
     level_counts?: Record<Level, number>; meeting_benchmark_n?: number; meeting_benchmark_pct?: number | null;
   };
   faculty_interpretation: Placeholder; curricular_action: Placeholder; closing_the_loop: Placeholder;
 }
 export interface Table51 {
   title: string; learning_goal_code: string; learning_goal_text: string; rows: Table51Row[]; notes: string[];
+  decision_progress?: { confirmed_count: number; pending_count: number; eligible_count: number };
   indirect_measure: { instrument: string; item: string; respondents: number; agree_or_strongly_agree: number;
     denominator_note: string; administered: string; provenance_label: string } | null;
 }

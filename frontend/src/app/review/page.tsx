@@ -8,6 +8,7 @@ import SentenceViewer from "@/components/SentenceViewer";
 import { ErrorBox, Loading } from "@/components/ui";
 import { api, ApiError, type AnchorReveal, type Policy, type ProposalDetail, type Queue, type QueueBucket, type SubJudgment } from "@/lib/api";
 
+const ORDINARY_NOTE = "Includes periodic calibration items excluded from cohort Table 5-1 counts.";
 const TABS: { key: QueueBucket; label: string }[] = [
   { key: "ai_flagged", label: "AI-Flagged Deep Review" },
   { key: "human_only", label: "Human-Only Modality (C3)" },
@@ -103,6 +104,7 @@ function ReviewWorkbench() {
         <div role="tablist" aria-label="Queue buckets" className="flex gap-6 overflow-x-auto border-b border-sumi-200">
           {TABS.map((t) => (
             <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)}
+              title={t.key === "ordinary" ? ORDINARY_NOTE : undefined}
               className={`relative whitespace-nowrap pb-3 text-[13px] transition-colors ${tab === t.key ? "font-medium text-sumi-950" : "text-sumi-600 hover:text-sumi-950"}`}>
               {t.label} <span className="tabular font-mono text-[12px] text-sumi-400">({queue.bucket_counts[t.key]})</span>
               {tab === t.key ? <span className="absolute -bottom-px left-0 right-0 h-[2px] bg-sumi-950" aria-hidden /> : null}
@@ -122,7 +124,7 @@ function ReviewWorkbench() {
             );
           })}
         </div>
-        <p className="text-[12px] text-sumi-400">Per committee norming policy, ordinary queues include periodic calibration checks reported only in aggregate.</p>
+        {tab === "ordinary" ? <p className="text-[12px] text-sumi-400">{ORDINARY_NOTE}</p> : null}
       </div>
 
       {linkedFalseClear ? (
@@ -134,7 +136,13 @@ function ReviewWorkbench() {
       {!detail ? <Loading label="Loading proposal…" /> : (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,58fr)_minmax(0,42fr)]">
           <SentenceViewer artifact={detail.artifact} highlightIds={highlight} injectionIds={injectionIds} examinedSections={examined} />
-          <div className="lg:sticky lg:top-20 lg:self-start">
+          <div className="space-y-3 lg:sticky lg:top-20 lg:self-start">
+            {linkedFalseClear ? (
+              <p role="note" className="border border-ai-600/40 bg-ai-50 px-3 py-1.5 text-[12px] leading-snug text-ai-700">
+                <span className="font-mono font-medium uppercase tracking-wider">Explained Walkthrough Mode</span>
+                <span className="text-sumi-600"> · Reference disagreement pre-identified for inspection (production blind review records faculty judgment prior to disclosure)</span>
+              </p>
+            ) : null}
             <CriterionDecisionCard key={detail.proposal_id} detail={detail} selectedSub={sub?.sub_criterion_id ?? null} onSelectSub={setSub}
               revealed={revealed} setRevealed={setRevealed} activeSeconds={activeSeconds} reveal={reveal}
               onSubmitted={(r) => {

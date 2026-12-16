@@ -22,6 +22,8 @@ from .level_rules import FINAL_LEVELS, meets_benchmark
 from .metrics import EvalContext, agreement_panel
 from .routing_engine import route
 
+LEVEL_LABEL = {"DOES_NOT_MEET": "Does Not Meet", "MEETS": "Meets", "EXCEEDS": "Exceeds"}
+
 FACULTY_TO_COMPLETE = {"value": None, "placeholder": "Faculty to Complete", "locked": True}
 
 
@@ -189,7 +191,11 @@ def table_5_1(conn: sqlite3.Connection, ctx: EvalContext, visitor_session_id: st
                      "direct_results": {
                          "status": "PENDING_FACULTY_CONFIRMATION" if n_conf == 0 else ("PARTIAL" if n_conf < n_total else "COMPLETE"),
                          "display": ("Pending Faculty Confirmation" if n_conf == 0 else
-                                     f"{meeting}/{n_conf} confirmed at or above {crit['benchmark_level']}"),
+                                     f"{meeting} of {n_conf} confirmed at or above {LEVEL_LABEL.get(crit['benchmark_level'], crit['benchmark_level'])} "
+                                     f"({n_total - n_conf} pending · {n_total} eligible decisions)"),
+                         "confirmed_count": n_conf,
+                         "pending_count": n_total - n_conf,
+                         "eligible_count": n_total,
                          "confirmed_n": n_conf,
                          "cohort_n": n_total,
                          "pending_n": n_total - n_conf,
@@ -202,6 +208,12 @@ def table_5_1(conn: sqlite3.Connection, ctx: EvalContext, visitor_session_id: st
         "learning_goal_code": cycle["learning_goal_code"],
         "learning_goal_text": cycle["learning_goal_text"],
         "rows": rows,
+        # Cohort-wide progress across all AI-scored criteria (additive): confirmed + pending == eligible.
+        "decision_progress": {
+            "confirmed_count": len([d for d in decisions if d["criterion_id"] in cohort_by_crit]),
+            "eligible_count": sum(cohort_by_crit.values()),
+            "pending_count": sum(cohort_by_crit.values()) - len([d for d in decisions if d["criterion_id"] in cohort_by_crit]),
+        },
         "indirect_measure": indirect,
         "notes": [
             "Direct results count human-confirmed faculty decisions only; AI proposals awaiting confirmation are never shown as results.",

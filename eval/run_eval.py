@@ -175,24 +175,30 @@ def render_report(summary: dict[str, Any], run: dict[str, Any]) -> str:
         w(f"_{run['provenance_note']}_")
         w("")
 
-    w("## 1. Review policy trade-off (Critic ROI)")
+    w("## 1. Review policy trade-off (verification ROI)")
     w("")
     w(f"**Consequential disagreement.** {summary['consequential_disagreement_definition']}")
     w("")
-    w("| Policy | Routed to deep review (new work) | Consequential caught (recall) | Precision | False clears missed | Inflationary missed | Dominated by |")
-    w("|---|---|---|---|---|---|---|")
+    w("| Policy | Routed to deep review (new work) | Consequential caught (recall) | Consequential precision | Any-disagreement yield | False clears missed | Inflationary missed | Dominated by |")
+    w("|---|---|---|---|---|---|---|---|")
     for p in summary["policies"]:
         budget = " ⚠ over budget" if p["over_flag_budget"] else ""
         w(f"| **{p['policy']}** | {p['cases_routed_deep_review']} of {p['denominator']} ({p['flag_budget_pct']:.0f}%){budget} | "
           f"{p['consequential_disagreements_caught']}/{p['consequential_disagreements_total']} ({_pct(p['recall'])}) | "
-          f"{p['precision_numerator']}/{p['cases_routed_deep_review']} ({_pct(p['precision'])}) | "
+          f"{p['consequential_precision_num']}/{p['consequential_precision_den']} ({_pct(p['consequential_precision'])}) | "
+          f"{p['any_disagreement_yield_num']}/{p['any_disagreement_yield_den']} ({_pct(p['any_disagreement_yield'])}) | "
           f"{p['consequential_disagreements_missed']} | {p['inflationary_false_clears_count']} | "
           f"{(p['dominated_by'] + ' — ' + p['dominance_note']) if p['dominated_by'] else '—'} |")
     w("")
     for p in summary["policies"]:
         w(f"- **Policy {p['policy']}** — {p['description']}")
     w(f"- Flag budget threshold: {summary['policies'][0]['flag_budget_threshold_pct']:.0f}% of AI-eligible items. "
-      "Precision = routed items where the Scorer differs from the human reference ÷ routed items.")
+      "Recall and consequential precision share one numerator: consequential disagreements caught "
+      "(÷ all consequential disagreements, and ÷ routed items, respectively). Any-disagreement yield = routed items "
+      "where the Scorer differs from the human reference at all ÷ routed items (broader; shown for transparency).")
+    w("- Policy B's extra catches over A are attributable to the **combined** Policy B rule set (blind Critic level "
+      "disagreement + entailment NO/ERROR). No ablation of B's two added signals was run; the standalone Critic line "
+      "below is a signal diagnostic, not a policy ablation.")
     w("")
     for k, v in summary["direction_definitions"].items():
         w(f"- **{k.title()}** — {v}")
@@ -207,7 +213,7 @@ def render_report(summary: dict[str, Any], run: dict[str, Any]) -> str:
               f"{c['scorer_level']} | {c['critic_level']} | {c['reference_level']} | {', '.join(c['reasons'])} |")
     w("")
     cr = summary["critic"]
-    w(f"**Blind Critic as a standalone signal:** flagged {cr['critic_flags']} items; precision "
+    w(f"**Blind Critic as a standalone signal (diagnostic):** flagged {cr['critic_flags']} items; any-disagreement yield "
       f"{cr['critic_precision_numerator']}/{cr['critic_flags']} ({_pct(cr['critic_precision'])}); recall on consequential "
       f"disagreements {cr['critic_consequential_caught']}/{cr['consequential_total']} ({_pct(cr['critic_recall_on_consequential'])}).")
     w("")
@@ -314,7 +320,7 @@ def _policy_cells(summary: dict[str, Any]) -> dict[str, str]:
     for p in summary["policies"]:
         out[p["policy"]] = (f"{p['cases_routed_deep_review']}/{p['denominator']} · "
                             f"{p['consequential_disagreements_caught']}/{p['consequential_disagreements_total']} caught · "
-                            f"prec {p['precision_numerator']}/{p['cases_routed_deep_review']} · "
+                            f"cons. prec {p['consequential_precision_num']}/{p['consequential_precision_den']} · "
                             f"{p.get('inflationary_false_clears_count', 0)} infl. missed")
     return out
 
@@ -342,7 +348,7 @@ def render_comparison(primary: dict[str, Any], primary_run: dict[str, Any], live
             rows.append((run.get("dataset", "main"), f"LIVE {run.get('scorer_model_id', '?')} ({f.name})", summ))
         except Exception as exc:  # report, don't hide
             L.append(f"- `{f.name}` could not be evaluated: {type(exc).__name__}: {exc}")
-    L += ["| Dataset | Run | Policy A (load · caught · precision · inflationary missed) | Policy B | Policy C | AI–Human α |",
+    L += ["| Dataset | Run | Policy A (load · caught · consequential precision · inflationary missed) | Policy B | Policy C | AI–Human α |",
           "|---|---|---|---|---|---|"]
     for ds, label, summ in rows:
         c = _policy_cells(summ)
@@ -485,8 +491,9 @@ def main(argv: list[str] | None = None) -> int:
     for p in summary["policies"]:
         print(f"  Policy {p['policy']}: routed {p['cases_routed_deep_review']}/{p['denominator']} "
               f"({p['flag_budget_pct']:.0f}%{' OVER BUDGET' if p['over_flag_budget'] else ''}) | caught "
-              f"{p['consequential_disagreements_caught']}/{p['consequential_disagreements_total']} | precision "
-              f"{p['precision_numerator']}/{p['cases_routed_deep_review']} | false clears "
+              f"{p['consequential_disagreements_caught']}/{p['consequential_disagreements_total']} | consequential precision "
+              f"{p['consequential_precision_num']}/{p['consequential_precision_den']} | any-disagreement yield "
+              f"{p['any_disagreement_yield_num']}/{p['any_disagreement_yield_den']} | false clears "
               f"{[c['anon_code'] + '/' + c['criterion_id'] for c in p['false_clears']]}")
     ag = summary["agreement"]
     for key in ("ai_human", "human_human"):

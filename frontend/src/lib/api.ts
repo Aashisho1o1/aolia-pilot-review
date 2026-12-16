@@ -77,10 +77,16 @@ export interface Preflight {
   mismatch_id: string; criterion_id: string; criterion_title: string; issue: string; classification: string;
   owner: string; options: string[]; status: string; detected_by: string;
 }
+export interface Spine {
+  learning_goal_code: string; learning_goal_text: string; term_label: string; course_code: string;
+  rubric_id: string; rubric_sha256: string; assignment_title: string; assignment_prompt: string;
+  assignment_prompt_sha256: string; assignment_prompt_version: string; criterion_requirements: Record<string, string | null>;
+}
 export interface Summary {
   run: { id: string; mode: string; scorer_model_id: string; critic_model_id: string; rubric_sha256: string;
     agents_md_sha256: string; prompt_template_sha256: string; created_at: string };
   run_provenance_label: string;
+  spine?: Spine;
   selected_policy: Policy;
   consequential_disagreement_definition: string;
   policies: PolicyRow[];

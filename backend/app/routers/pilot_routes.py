@@ -14,7 +14,7 @@ from ..ledger import append_event
 from ..llm_pipeline import ingest_run, load_run_file, make_provider, run_live
 from ..metrics import load_context, pilot_summary
 from ..schemas import LiveRunRequest
-from ..segmentation import sha256_canonical
+from ..segmentation import sha256_canonical, sha256_hex
 
 router = APIRouter(prefix="/api/pilot", tags=["pilot"])
 
@@ -36,12 +36,37 @@ def preflight(ctx: RequestCtx) -> list[dict[str, Any]]:
     return json.loads(row["value"]) if row else []
 
 
+# Which sentence of the locked assignment prompt states each criterion's expectation (quoted verbatim, never paraphrased).
+PROMPT_REQUIREMENT_KEYS = {"C1": "technology-related strategic problem", "C2": "Support your analysis",
+                           "C3": "no oral presentation"}
+
+
+def provenance_spine(ctx: RequestCtx) -> dict[str, Any]:
+    """Additive: the single provenance thread (learning goal → locked rubric + prompt → criterion → decision)."""
+    cycle = ctx.conn.execute("SELECT * FROM cycles WHERE id = ?", (ctx.settings.active_cycle_id,)).fetchone()
+    rv = ctx.conn.execute("SELECT id, sha256_hash, rubric_json FROM rubric_versions WHERE cycle_id = ?",
+                          (ctx.settings.active_cycle_id,)).fetchone()
+    fx = json.loads((ctx.settings.data_dir / "cycle_fixture.json").read_text(encoding="utf-8"))
+    term = next((c.get("term_label") for c in fx["cycles"] if c["id"] == cycle["id"]), None)
+    prompt = cycle["assignment_prompt"]
+    sentences = [x.strip() + ("" if x.strip().endswith(".") else ".") for x in prompt.split(". ") if x.strip()]
+    reqs = {cid: next((x for x in sentences if key in x), None) for cid, key in PROMPT_REQUIREMENT_KEYS.items()}
+    return {
+        "learning_goal_code": cycle["learning_goal_code"], "learning_goal_text": cycle["learning_goal_text"],
+        "term_label": term, "course_code": cycle["course_code"],
+        "rubric_id": json.loads(rv["rubric_json"])["rubric_id"], "rubric_sha256": rv["sha256_hash"],
+        "assignment_title": cycle["assignment_title"], "assignment_prompt": prompt,
+        "assignment_prompt_sha256": sha256_hex(prompt), "assignment_prompt_version": "v1",
+        "criterion_requirements": reqs,
+    }
+
+
 @router.get("/summary")
 def summary(request: Request, policy: str = Query("B", pattern="^[ABC]$"), ctx: RequestCtx = Depends(get_ctx)) -> dict[str, Any]:
     require_cycle_access(ctx, ctx.settings.active_cycle_id, "READ_PILOT_SUMMARY", ctx.settings.active_run_id)
     data = cached_summary(request, ctx, ctx.settings.active_run_id, policy)
     run_row = ctx.conn.execute("SELECT * FROM inference_runs WHERE id = ?", (ctx.settings.active_run_id,)).fetchone()
-    return {**data, "preflight_mismatches": preflight(ctx),
+    return {**data, "preflight_mismatches": preflight(ctx), "spine": provenance_spine(ctx),
             "run_provenance_label": "AUTHORED_SYNTHETIC_REPLAY" if run_row["mode"] == "FROZEN_REPLAY" else "LIVE_MODEL_OUTPUT",
             "provenance_label": "SYNTHETIC_DATA_PROTOTYPE"}
 

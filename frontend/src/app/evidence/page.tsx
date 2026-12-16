@@ -4,9 +4,10 @@ import { Copy, Download } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import LedgerVerifierPanel from "@/components/LedgerVerifierPanel";
 import Table51Preview from "@/components/Table51Preview";
+import { LevelDiffPill } from "@/components/DiffPrimitives";
 import { Container, DeltaStrip, NextNav, PageHead } from "@/components/Flow";
 import { ErrorBox, Hash, Loading, fmt } from "@/components/ui";
-import { api, ApiError, type ApiErrorDetail, type EvidencePack, type LedgerEvent, type Me, type Verification } from "@/lib/api";
+import { api, ApiError, type ApiErrorDetail, type EvidencePack, type LedgerEvent, type Me, type QueueItem, type Spine, type Verification } from "@/lib/api";
 
 export default function EvidencePage() {
   const [pack, setPack] = useState<EvidencePack | null>(null);
@@ -20,6 +21,8 @@ export default function EvidencePage() {
   const [tamperInfo, setTamperInfo] = useState<string | null>(null);
   const [expired, setExpired] = useState<{ status: number; detail: ApiErrorDetail } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [spine, setSpine] = useState<Spine | null>(null);
+  const [decided, setDecided] = useState<QueueItem[]>([]);
 
   const refreshLedger = useCallback(async () => {
     const l = await api.ledger();
@@ -32,6 +35,10 @@ export default function EvidencePage() {
       try {
         const [p, m] = await Promise.all([api.evidencePack("B"), api.me()]);
         setPack(p); setMe(m); setDisclosure(p.disclosure_draft);
+        const [s, q] = await Promise.all([api.summary("B"), api.queue("B")]);
+        setSpine(s.spine ?? null);
+        // Calibration items are committee-level only and never listed with cohort decisions.
+        setDecided(q.items.filter((i) => i.decision && i.is_calibration_anchor !== true));
         await refreshLedger();
       } catch (e) { setError(e instanceof ApiError ? e.message : String(e)); }
     })();
@@ -91,7 +98,7 @@ export default function EvidencePage() {
           { label: "Ledger chain", value: chain === "BROKEN" ? "Broken" : chain === "VERIFIED" ? "Intact" : chain,
             note: verification ? "Verified just now" : "Status at load", tone: chain === "BROKEN" ? "risk" : "gain" },
         ]} />
-      <p className="-mt-6 font-mono text-[11px] text-sumi-400">
+      <p className="-mt-6 font-mono text-[11px] text-ink-400">
         rubric <Hash value={o.rubric_sha256} /> · model {o.scorer_model_id} · prompts <Hash value={o.prompt_template_sha256} /> · reviewer {me?.user.full_name ?? "—"} · median review {o.median_review_duration_sec ?? "—"}s
       </p>
 
@@ -106,12 +113,27 @@ export default function EvidencePage() {
           </button>
         </div>
         <textarea aria-label="AI-use disclosure draft" value={disclosure} onChange={(e) => setDisclosure(e.target.value)}
-          className="mt-4 h-72 w-full resize-y border border-sumi-200 bg-washi-50 p-5 font-mono text-[12px] leading-relaxed text-sumi-800" />
-        <p className="mt-2 text-[11px] text-sumi-400">Generated from ledger counts and run metadata; edits stay in this browser until copied.</p>
+          className="mt-4 h-72 w-full resize-y border border-ink-200 bg-paper-50 p-5 font-mono text-[12px] leading-relaxed text-ink-800" />
+        <p className="mt-2 text-[11px] text-ink-400">Generated from ledger counts and run metadata; edits stay in this browser until copied.</p>
       </section>
 
-      <Table51Preview table={pack.table_5_1} action={download} />
-      <NextNav prev={{ href: "/review", label: "Faculty Review" }} next={{ href: "/workflow", label: "The 7-stage accreditation workflow" }} />
+      <section aria-labelledby="dec-h">
+        <h2 id="dec-h" className="font-serif text-xl font-medium">Recorded decisions</h2>
+        <p className="mt-1 text-[13px] text-ink-600">What faculty changed, item by item. Only these feed Table 5-1.</p>
+        {decided.length ? (
+          <ul className="mt-4 divide-y divide-ink-200 border-y border-ink-200">
+            {decided.map((i) => (
+              <li key={i.proposal_id} className="flex flex-wrap items-center gap-x-6 gap-y-2 py-3">
+                <span className="w-28 font-mono text-[12px] text-ink-950">{i.anon_code} · {i.criterion_id}</span>
+                <LevelDiffPill from={i.proposed_level} to={i.decision?.final_level} outcome={i.decision?.decision_type === "OVERRIDDEN" ? "override" : "confirm"} />
+              </li>
+            ))}
+          </ul>
+        ) : <p className="mt-4 border-y border-ink-200 py-3 text-[13px] text-ink-400">No cohort decisions recorded in this session yet.</p>}
+      </section>
+
+      <Table51Preview table={pack.table_5_1} action={download} term={spine?.term_label} />
+      <NextNav prev={{ href: "/review", label: "Faculty Review" }} next={{ href: "/workflow", label: "The 5-stage accreditation workflow" }} />
     </Container>
   );
 }

@@ -206,3 +206,17 @@ def test_live_harness_on_heldout_with_fake_provider(frozen_run, tmp_path):
 def test_comparison_marks_pending_without_live_runs(summary, frozen_run, tmp_path):
     lines = "\n".join(run_eval.render_comparison(summary, frozen_run, live_dir=tmp_path))
     assert "PENDING_LIVE_RUN" in lines and run_eval.LIVE_HELDOUT_COMMAND in lines
+
+
+def test_summary_exposes_provenance_spine_with_verbatim_prompt_requirements(client):
+    sp = client.get("/api/pilot/summary?policy=B").json()["spine"]
+    cycle = json.loads((DEFAULT_DATA_DIR / "cycle_fixture.json").read_text())["cycles"][0]
+    assert sp["learning_goal_code"] == "PLO-2"
+    assert sp["term_label"] == cycle["term_label"]
+    assert sp["assignment_prompt"] == cycle["assignment_prompt"]
+    assert sp["assignment_prompt_sha256"] == sha256_hex(cycle["assignment_prompt"])
+    assert re.fullmatch(r"[0-9a-f]{64}", sp["rubric_sha256"])
+    for cid in ("C1", "C2", "C3"):
+        req = sp["criterion_requirements"][cid]
+        assert req and req.rstrip(".") in cycle["assignment_prompt"]  # quoted, never paraphrased
+    assert "sourced quantitative" in sp["criterion_requirements"]["C2"]

@@ -5,7 +5,7 @@ This document is for a reviewer, human or model. It covers what exists, how it w
 - **Repo:** https://github.com/Aashisho1o1/aolia-pilot-review (public)
 - **Data:** everything is synthetic. There is no real student data, and no API keys or secrets are in the repo.
 - **Last verified (2026-12-15):**
-  - **Backend:** 74/74 pytest; `python -m eval.run_eval --check` passes; the fixture rebuild is byte-identical.
+  - **Backend:** 75/75 pytest; `python -m eval.run_eval --check` passes; the fixture rebuild is byte-identical.
   - **Frontend:** `tsc`, `next lint` and `next build` are clean.
   - **Headless Chrome (1280×800 and 390×844):** zero JS exceptions, console errors or hydration warnings. The only log entries are the intentional HTTP 403s from the expired-cycle test.
 - **Not verified:**
@@ -40,7 +40,7 @@ In AACSB Assurance of Learning (AoL), a business school shows accreditors that s
 
 Two more surfaces:
 - **`/`**: a 6-step guided walkthrough of one story.
-- **`/workflow`**: the 7-stage AoL cycle, with optional notes on vertical-AI tool patterns.
+- **`/workflow`**: the provenance spine, the two loops, and the 5-stage AoL cycle, with optional vertical-AI document patterns.
 
 **Scale:**
 - Main set: 10 memos × 2 AI-scored criteria (C1, C2) = **20 scoring decisions**.
@@ -164,7 +164,7 @@ HTTP-only HMAC-signed cookie `pr_session`                                       
 | `config.py`, `auth.py`, `main.py` | Settings (`PILOT_FAKE_NOW` etc.), auth, `require_cycle_access`, app factory |
 | `routers/` | `auth_routes`; `pilot_routes` (summary); `review_routes` (queue + buckets, proposal, logged `/reference`, decisions with 409/422); `governance_routes` (ledger, verify, expired scope, demo tamper, evidence pack, reset) |
 
-### `backend/tests/`: 74 tests
+### `backend/tests/`: 75 tests
 - **`test_ledger_tamper`:** triggers block edits; tampering is detected at the exact seq; unsafe payloads are rejected.
 - **`test_metrics`:** α and κ against known values; deterministic bootstrap.
 - **`test_routing_and_policies`:** policy outcomes match the expected eval results.
@@ -174,7 +174,7 @@ HTTP-only HMAC-signed cookie `pr_session`                                       
   - the auditor is read-only;
   - no anchor leak.
 - **`test_validators`:** output schema validation and the retry loop.
-- **`test_heldout_and_directional_metrics`** (16):
+- **`test_heldout_and_directional_metrics`** (17):
   - held-out invariants, manifest hashes, and a tampered CSV raising `HeldoutIntegrityError`;
   - the injection screen at freeze matches the detector;
   - inflationary counts of 3/1/1, with budget and dominance exact;
@@ -183,7 +183,8 @@ HTTP-only HMAC-signed cookie `pr_session`                                       
   - the full live-harness path with a `FakeProvider` (provenance, filename, comparison row);
   - PENDING is rendered when no live run exists;
   - consequential precision shares recall's numerator (A 1/3, B 3/7, C 3/9) alongside any-disagreement yield (2/3, 5/7, 5/9);
-  - Table 5-1 confirmed + pending == eligible (20 cohort-wide; 10 per criterion).
+  - Table 5-1 confirmed + pending == eligible (20 cohort-wide; 10 per criterion);
+  - the summary's provenance `spine` quotes the locked assignment prompt verbatim, with its SHA-256 and the fixture's term label.
 
 ### `eval/`
 - **`run_eval.py`:**
@@ -198,13 +199,14 @@ HTTP-only HMAC-signed cookie `pr_session`                                       
 | Path | What it is |
 |---|---|
 | `app/layout.tsx` | `next/font` (Shippori Mincho, Inter, IBM Plex Mono); footer with the two required labels |
-| `app/globals.css` | Base styles, `.surface`, `.eyebrow`, `.btn*`, `.th/.td`, `.chip`, `.hanko-seal`, focus rings, tabular numerals, reduced motion |
-| `tailwind.config.ts` | Explicit tokens `washi / sumi / ai / shu / matcha / kincha`; 2px radius; default Tailwind colour names untouched and unused |
+| `app/globals.css` | Base styles, `.surface`, `.eyebrow`, `.btn*`, `.th/.td`, `.chip`, `.brand-emblem`, focus rings, tabular numerals, reduced motion |
+| `tailwind.config.ts` | English semantic tokens `paper / ink / indigo / vermilion / moss / ochre`; `theme.colors` replaced (Tailwind's default palette unavailable); 2px radius |
 | `app/page.tsx` | Walkthrough: Start → Choose policy → Inspect & correct → Calibrate → Prove → Done |
 | `app/lab/page.tsx` | 01 Policy Lab |
 | `app/review/page.tsx` | 02 Faculty Review |
 | `app/evidence/page.tsx` | 03 Evidence Pack |
-| `app/workflow/page.tsx` | 7-stage AoL workflow with the tool-notes toggle |
+| `app/workflow/page.tsx` | Provenance spine, two loops, 5-stage AoL workflow, document-patterns toggle |
+| `components/DiffPrimitives.tsx` | `LevelDiffPill` (AI → faculty level), `PolicyDiffStrip` (baseline → selected policy with signed deltas), `HashDiffBox` (stored vs. expected hash) |
 | `components/Header.tsx` | Walkthrough header, or the workspace rail (01/02/03) + Workflow + reviewer popover + Reset; mobile strip |
 | `components/Flow.tsx` | `PageHead`, `DeltaStrip` (≤4 KPIs), `NextNav`, `Container` |
 | `components/*` | `PolicyComparisonTable`, `AgreementPanel`, `DiagnosticProbesCard`, `PreflightMismatchBanner`, `SentenceViewer`, `CriterionDecisionCard`, `AnchorRevealBanner`, `LedgerVerifierPanel`, `Table51Preview`, `ui` |
@@ -264,13 +266,14 @@ HTTP-only HMAC-signed cookie `pr_session`                                       
 ## 7. UI tour (what you will see)
 
 **Visual system:**
-- **Palette:** a restrained Japanese aesthetic:
-  - washi paper and sumi-ink hairlines;
-  - ai (indigo) for interaction;
-  - shu (vermilion) for critical states only;
-  - matcha for success, kincha (ochre) for caution.
-- **Type and shape:** Mincho serif headings, tabular numbers, 2px corners, no shadows, and a 検 hanko seal.
-- **Contrast:** `sumi-400` is #6F695D, which measures 5.08:1 on washi (passes WCAG AA for small text).
+- **Palette:** a restrained editorial aesthetic with English tokens:
+  - paper surfaces and ink hairlines;
+  - indigo for interaction;
+  - vermilion for critical states only;
+  - moss for verified, ochre for caution and review cost.
+- **Type and shape:** serif (Shippori Mincho) titles, tabular numbers, 2px corners, no shadows, and a geometric brand emblem (no text characters).
+- **Contrast:** `ink-400` is #6F695D, which measures 5.08:1 on paper (passes WCAG AA for small text).
+- **Diffs:** every change is a visible transition: `AI: Meets → Faculty: Does Not Meet` pills (review card, walkthrough, evidence decisions list), a Policy A → B strip with signed deltas (Lab, walkthrough), a stored-vs-expected hash box on a broken chain, and Measure 1 vs. Measure 2 columns in Table 5-1.
 
 **`/` Walkthrough** (real API calls on a fresh session; Begin resets the session):
 1. **Start.** "Ten memos. Twenty scoring decisions. One AI. One professor."
@@ -288,11 +291,12 @@ HTTP-only HMAC-signed cookie `pr_session`                                       
 
 **01 `/lab`:**
 - **KPIs:** deep-review load, consequential caught, inflationary false clears, AI-vs-human α.
-- **Policy table:** a budget note in kincha, the "Dominated by B" note, and a vermilion "n missed — Inspect ART-02 C2 →" link that opens Faculty Review on that item.
+- **Policy table:** a budget note in ochre, the "Dominated by B" note, and a vermilion "n missed — Inspect ART-02 C2 →" link that opens Faculty Review on that item.
 - **Below the table:** the agreement panel with confusion matrix, the diagnostic probes, and the preflight mismatch (oral C3 can't be assessed from a written memo).
 
 **02 `/review`:**
 - **Tabs:** AI-Flagged Deep Review / Human-Only Modality (C3) / Ordinary Queue, each with its count.
+- **Above the decision pane:** the locked assignment prompt's requirement for the active criterion, quoted verbatim with its hash, plus the Explained Walkthrough Mode pill when arriving from the Lab.
 - **Left:** the SentenceViewer, with sentence IDs in a hanging margin, cited sentences tinted indigo and injection sentences tinted vermilion.
 - **Right:** a sticky pane of 3 cards:
   1. a blind-first toggle, levels, rule trace, and sub-criteria with cite chips and entailment;
@@ -306,13 +310,10 @@ HTTP-only HMAC-signed cookie `pr_session`                                       
 - **Table 5-1:** the three judgment columns are washed out as "Faculty to Complete", with Download (.json).
 
 **`/workflow`:**
-- **Stages:** 7 stages on a 01–07 rail, each tagged Built / Simulated / Human only, with Before/After callouts.
-- **Tool notes:** a **"Show vertical-AI tool notes"** toggle, off by default, adds pattern cards:
-  - Reducto: normalized bounding boxes, confidence, spreadsheet-cell citations, empty-citation fallback;
-  - Legora Playbooks;
-  - Hebbia Matrix / Harvey Vault / Legora Tabular Review grids;
-  - EvenUp-style missing-document checks;
-  - Harvey/Legora permission passthrough, labelled as a vendor announcement for Legora × NetDocuments.
+- **Spine:** learning goal → locked rubric + assignment prompt (real SHA-256 prefixes from the API) → criterion · sentence → faculty decision → Table 5-1 + audit trail.
+- **Two loops:** institutional learning across terms vs. this Cycle 1 AI pilot.
+- **Stages 01–05:** Setup (simulated in PF-01), Baseline (built), Gap Analysis & Intervention (counts built, judgment human), Remeasure (schema & Table 5-1 ready), Close the Loop (built).
+- **Document patterns:** a **"Show vertical-AI document patterns"** toggle, off by default, adds cards: Legora Playbooks (Setup); Reducto parsing and Harvey Vault / Legora Tabular Review with permission passthrough, labelled as a vendor claim (Baseline); Hebbia Matrix (Gap Analysis); EvenUp-style missing-evidence check (Remeasure); Harvey cited export (Close).
 - **Disclaimer:** nothing is integrated, and there is no affiliation.
 
 ---
@@ -344,8 +345,8 @@ HTTP-only HMAC-signed cookie `pr_session`                                       
 
 | Spec said | Built | Why |
 |---|---|---|
-| Neutral slate/zinc styling (original spec) | Japanese palette, explicit tokens | User request; still not Aolia's cream and forest green |
-| `sumi-400` #787266 | #6F695D | #787266 measured 4.45:1 and fails WCAG AA; the new value measures 5.08:1 |
+| Neutral slate/zinc styling (original spec) | Editorial palette, English semantic tokens | User request; still not Aolia's cream and forest green |
+| `ink-400` #787266 | #6F695D | #787266 measured 4.45:1 and fails WCAG AA; the new value measures 5.08:1 |
 | "Ordinary (13)" under Policy B | 15 | Includes both ART-11 anchor decisions; removing them would reveal the anchor |
 | Held-out CSV column `adjudicated_level` | `adjudicated_reference_level` | Loader compatibility |
 | Missed-case link showing "[S12]" | "Inspect ART-02 C2 →" | Names the case; the sentence is highlighted on arrival |
@@ -367,7 +368,7 @@ cd frontend && npm install && npm run dev            # http://localhost:3000
 
 # checks
 .venv/bin/python data/authoring/build_fixtures.py     # deterministic rebuild (main + held-out)
-cd backend && ../.venv/bin/python -m pytest -q        # 74 passed
+cd backend && ../.venv/bin/python -m pytest -q        # 75 passed
 .venv/bin/python -m eval.run_eval --check             # all documented cases reproduce
 .venv/bin/python -m eval.run_eval --dataset heldout   # verifies manifest → prints PENDING_LIVE_RUN + command
 cd frontend && npx tsc --noEmit && npm run lint && npm run build
@@ -381,7 +382,7 @@ cd frontend && npx tsc --noEmit && npm run lint && npm run build
 ## 11. Project history (short)
 
 1. **Milestones 1–5:** built from the master build spec (data and fixtures → eval core → API and ledger → 3 screens → docs and Docker).
-2. **UX round 1:** Japanese-aesthetic restyle, a navigator, and before → after strips.
+2. **UX round 1:** editorial restyle, a navigator, and before → after strips.
 3. **UX round 2:** guided walkthrough at `/`, plus context bands on each screen.
 4. **UX round 3:** `/workflow` page with Reducto/Harvey/Legora notes.
 5. **Refactor & upgrade** (commit `7cc7ddb`):
@@ -397,7 +398,7 @@ Earlier commits: `7bd5771` (initial build) and `1e56da5` (walkthrough, workflow,
 ## 12. Questions for the reviewer
 
 **Accreditation fit**
-1. Does the 7-stage workflow match how AACSB AoL actually runs? What is missing (sampling plans, the assessment calendar, the AoL committee's role, triangulation with indirect measures)?
+1. Does the 5-stage workflow match how AACSB AoL actually runs? What is missing (sampling plans, the assessment calendar, the AoL committee's role, triangulation with indirect measures)?
 2. Is the Table 5-1 preview faithful to what peer review teams expect? Is leaving the judgment columns "Faculty to Complete" right?
 
 **Evaluation design**

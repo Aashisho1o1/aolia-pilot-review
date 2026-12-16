@@ -6,7 +6,7 @@ import CriterionDecisionCard from "@/components/CriterionDecisionCard";
 import { Container, NextNav, PageHead } from "@/components/Flow";
 import SentenceViewer from "@/components/SentenceViewer";
 import { ErrorBox, Loading } from "@/components/ui";
-import { api, ApiError, type AnchorReveal, type Policy, type ProposalDetail, type Queue, type QueueBucket, type SubJudgment } from "@/lib/api";
+import { api, ApiError, type AnchorReveal, type Policy, type ProposalDetail, type Queue, type QueueBucket, type Spine, type SubJudgment } from "@/lib/api";
 
 const ORDINARY_NOTE = "Includes periodic calibration items excluded from cohort Table 5-1 counts.";
 const TABS: { key: QueueBucket; label: string }[] = [
@@ -41,6 +41,8 @@ function ReviewWorkbench() {
   const [revealed, setRevealed] = useState(fromFalseClear);
   const [reveal, setReveal] = useState<AnchorReveal | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [spine, setSpine] = useState<Spine | null>(null);
+  useEffect(() => { api.summary(policy).then((s) => setSpine(s.spine ?? null)).catch(() => setSpine(null)); }, [policy]);
   const activeSeconds = useActiveSeconds(selectedId);
 
   const loadQueue = useCallback(() => {
@@ -92,8 +94,8 @@ function ReviewWorkbench() {
       <PageHead eyebrow="02 · Faculty Review" title="Confirm or correct, one decision at a time"
         sub="The AI proposes; faculty decide. Open an item, read the cited sentences, and record a reasoned decision."
         action={
-          <label className="flex items-center gap-2 text-[13px] text-sumi-600">Policy
-            <select aria-label="Policy" className="border border-sumi-300 bg-washi-50 px-2 py-1 text-[13px]" value={policy}
+          <label className="flex items-center gap-2 text-[13px] text-ink-600">Policy
+            <select aria-label="Policy" className="border border-ink-300 bg-paper-50 px-2 py-1 text-[13px]" value={policy}
               onChange={(e) => router.replace(`/review?policy=${e.target.value}${selectedId ? `&proposal=${selectedId}` : ""}`)}>
               {(["A", "B", "C"] as const).map((p) => <option key={p} value={p}>{p}</option>)}
             </select>
@@ -101,35 +103,35 @@ function ReviewWorkbench() {
         } />
 
       <div>
-        <div role="tablist" aria-label="Queue buckets" className="flex gap-6 overflow-x-auto border-b border-sumi-200">
+        <div role="tablist" aria-label="Queue buckets" className="flex gap-6 overflow-x-auto border-b border-ink-200">
           {TABS.map((t) => (
             <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)}
               title={t.key === "ordinary" ? ORDINARY_NOTE : undefined}
-              className={`relative whitespace-nowrap pb-3 text-[13px] transition-colors ${tab === t.key ? "font-medium text-sumi-950" : "text-sumi-600 hover:text-sumi-950"}`}>
-              {t.label} <span className="tabular font-mono text-[12px] text-sumi-400">({queue.bucket_counts[t.key]})</span>
-              {tab === t.key ? <span className="absolute -bottom-px left-0 right-0 h-[2px] bg-sumi-950" aria-hidden /> : null}
+              className={`relative whitespace-nowrap pb-3 text-[13px] transition-colors ${tab === t.key ? "font-medium text-ink-950" : "text-ink-600 hover:text-ink-950"}`}>
+              {t.label} <span className="tabular font-mono text-[12px] text-ink-400">({queue.bucket_counts[t.key]})</span>
+              {tab === t.key ? <span className="absolute -bottom-px left-0 right-0 h-[2px] bg-ink-950" aria-hidden /> : null}
             </button>
           ))}
         </div>
         <div className="flex gap-2 overflow-x-auto py-4">
           {items.map((i) => {
             const d = i.decision;
-            const dot = d ? (d.decision_type === "OVERRIDDEN" ? "bg-kincha-700" : "bg-matcha-700") : "border border-sumi-400";
+            const dot = d ? (d.decision_type === "OVERRIDDEN" ? "bg-ochre-700" : "bg-moss-700") : "border border-ink-400";
             return (
               <button key={i.proposal_id} type="button" onClick={() => select(i.proposal_id)} aria-current={i.proposal_id === selectedId}
-                className={`flex shrink-0 items-center gap-2 border px-3 py-2 font-mono text-[12px] transition-colors ${i.proposal_id === selectedId ? "border-sumi-950 bg-washi-50 text-sumi-950" : "border-sumi-200 text-sumi-800 hover:border-sumi-300"}`}>
+                className={`flex shrink-0 items-center gap-2 border px-3 py-2 font-mono text-[12px] transition-colors ${i.proposal_id === selectedId ? "border-ink-950 bg-paper-50 text-ink-950" : "border-ink-200 text-ink-800 hover:border-ink-300"}`}>
                 <span className={`h-2 w-2 rounded-full ${dot}`} aria-label={d ? d.decision_type.toLowerCase() : "pending"} />
                 {i.anon_code} · {i.criterion_id}
               </button>
             );
           })}
         </div>
-        {tab === "ordinary" ? <p className="text-[12px] text-sumi-400">{ORDINARY_NOTE}</p> : null}
+        {tab === "ordinary" ? <p className="text-[12px] text-ink-400">{ORDINARY_NOTE}</p> : null}
       </div>
 
       {linkedFalseClear ? (
-        <p className="border-l-2 border-shu-600 bg-shu-50 px-4 py-3 text-[13px] text-sumi-800">
-          <b className="font-medium text-shu-600">Inflationary false clear.</b> Both AIs agreed, so Policy {policy} did not flag it — the frozen human reference disagrees across the benchmark. The weakest cited sentence is highlighted.
+        <p className="border-l-2 border-vermilion-600 bg-vermilion-50 px-4 py-3 text-[13px] text-ink-800">
+          <b className="font-medium text-vermilion-600">Inflationary false clear.</b> Both AIs agreed, so Policy {policy} did not flag it — the frozen human reference disagrees across the benchmark. The weakest cited sentence is highlighted.
         </p>
       ) : null}
 
@@ -138,9 +140,17 @@ function ReviewWorkbench() {
           <SentenceViewer artifact={detail.artifact} highlightIds={highlight} injectionIds={injectionIds} examinedSections={examined} />
           <div className="space-y-3 lg:sticky lg:top-20 lg:self-start">
             {linkedFalseClear ? (
-              <p role="note" className="border border-ai-600/40 bg-ai-50 px-3 py-1.5 text-[12px] leading-snug text-ai-700">
+              <p role="note" className="border border-indigo-600/40 bg-indigo-50 px-3 py-1.5 text-[12px] leading-snug text-indigo-700">
                 <span className="font-mono font-medium uppercase tracking-wider">Explained Walkthrough Mode</span>
-                <span className="text-sumi-600"> · Reference disagreement pre-identified for inspection (production blind review records faculty judgment prior to disclosure)</span>
+                <span className="text-ink-600"> · Reference disagreement pre-identified for inspection (production blind review records faculty judgment prior to disclosure)</span>
+              </p>
+            ) : null}
+            {spine && spine.criterion_requirements[detail.criterion.criterion_id] ? (
+              <p className="rounded-[2px] border border-ink-200 bg-paper-200 px-4 py-2.5 text-[12px] leading-relaxed text-ink-800">
+                <span className="font-mono text-[11px] uppercase tracking-wider text-ink-400" title={`sha256 ${spine.assignment_prompt_sha256}`}>
+                  Locked assignment prompt ({spine.assignment_prompt_version} · {spine.assignment_prompt_sha256.slice(0, 8)}) ·{" "}
+                </span>
+                “{spine.criterion_requirements[detail.criterion.criterion_id]}”
               </p>
             ) : null}
             <CriterionDecisionCard key={detail.proposal_id} detail={detail} selectedSub={sub?.sub_criterion_id ?? null} onSelectSub={setSub}

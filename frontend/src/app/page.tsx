@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import AnchorRevealBanner from "@/components/AnchorRevealBanner";
+import { HashDiffBox, LevelDiffPill, PolicyDiffStrip } from "@/components/DiffPrimitives";
 import {
   api, ApiError, LEVEL_SHORT, newIdempotencyKey,
   type AnchorReveal, type LedgerEvent, type PolicyRow, type ProposalDetail, type Reference, type Verification,
@@ -16,7 +17,7 @@ type Choice = "A" | "B";
 type DecisionType = "CONFIRMED" | "OVERRIDDEN";
 const STEPS = ["Start", "Choose policy", "Inspect & correct", "Calibrate", "Prove", "Done"];
 
-interface Story { a: PolicyRow; b: PolicyRow; miss: ProposalDetail; anchor: ProposalDetail }
+interface Story { a: PolicyRow; b: PolicyRow; miss: ProposalDetail; anchor: ProposalDetail; requirement: string | null; promptSha: string | null }
 interface Recorded { type: DecisionType; level: string; position: number | null }
 
 const sentence = (d: ProposalDetail, id: string) => d.artifact.sentences.find((s) => s.id === id)?.text ?? "";
@@ -48,7 +49,8 @@ export default function Walkthrough() {
     const anchorItem = q.items.find((i) => i.anon_code === "ART-11" && i.criterion_id === "C2");
     if (!anchorItem) throw new Error("Calibration item missing.");
     const [miss, anchor] = await Promise.all([api.proposal(missCase.proposal_id, "B"), api.proposal(anchorItem.proposal_id, "B")]);
-    setStory({ a, b, miss, anchor });
+    setStory({ a, b, miss, anchor, requirement: s.spine?.criterion_requirements[miss.criterion.criterion_id] ?? null,
+      promptSha: s.spine?.assignment_prompt_sha256 ?? null });
   }, []);
 
   useEffect(() => { load().catch((e: unknown) => setError(errMsg(e))); }, [load]);
@@ -118,14 +120,14 @@ export default function Walkthrough() {
 
   return (
     <>
-      <div className="sticky top-14 z-10 h-[2px] bg-sumi-200" role="progressbar" aria-label="Walkthrough progress"
+      <div className="sticky top-14 z-10 h-[2px] bg-ink-200" role="progressbar" aria-label="Walkthrough progress"
         aria-valuemin={1} aria-valuemax={STEPS.length} aria-valuenow={step + 1}>
-        <div className="h-full bg-ai-600 transition-[width] duration-500" style={{ width: `${progress}%` }} />
+        <div className="h-full bg-indigo-600 transition-[width] duration-500" style={{ width: `${progress}%` }} />
       </div>
       <div className="mx-auto max-w-2xl px-6 py-14">
         <p className="eyebrow">{String(step + 1).padStart(2, "0")} / {String(STEPS.length).padStart(2, "0")} · {STEPS[step]}</p>
-        {error ? <p role="alert" className="mt-4 border border-shu-600/40 bg-shu-50 p-3 text-sm text-shu-600">{error}</p> : null}
-        {!story ? <p className="mt-10 font-mono text-[12px] text-sumi-400">Loading the synthetic cycle…</p> : (
+        {error ? <p role="alert" className="mt-4 border border-vermilion-600/40 bg-vermilion-50 p-3 text-sm text-vermilion-600">{error}</p> : null}
+        {!story ? <p className="mt-10 font-mono text-[12px] text-ink-400">Loading the synthetic cycle…</p> : (
           <div key={step} className="rise mt-6">
             {step === 0 && <StepStart busy={busy} onBegin={begin} />}
             {step === 1 && <StepChoose a={story.a} b={story.b} policy={policy} onPick={setPolicy} />}
@@ -137,9 +139,9 @@ export default function Walkthrough() {
           </div>
         )}
         {step > 0 && step < STEPS.length - 1 ? (
-          <div className="mt-14 flex items-center justify-between border-t border-sumi-200 pt-6 text-[13px]">
-            <button type="button" className="text-sumi-600 hover:text-sumi-950" onClick={() => setStep(step - 1)}>← Back</button>
-            <button type="button" disabled={!canContinue} onClick={() => setStep(step + 1)} className="btn-primary disabled:bg-sumi-400">
+          <div className="mt-14 flex items-center justify-between border-t border-ink-200 pt-6 text-[13px]">
+            <button type="button" className="text-ink-600 hover:text-ink-950" onClick={() => setStep(step - 1)}>← Back</button>
+            <button type="button" disabled={!canContinue} onClick={() => setStep(step + 1)} className="btn-primary disabled:bg-ink-400">
               Continue <ArrowRight className="h-3.5 w-3.5" aria-hidden />
             </button>
           </div>
@@ -152,10 +154,10 @@ export default function Walkthrough() {
 /* ── Steps ─────────────────────────────────────────────────────────────── */
 
 function Title({ children }: { children: ReactNode }) {
-  return <h1 className="font-serif text-[30px] font-medium leading-tight tracking-tight text-sumi-950 sm:text-[34px]">{children}</h1>;
+  return <h1 className="font-serif text-[30px] font-medium leading-tight tracking-tight text-ink-950 sm:text-[34px]">{children}</h1>;
 }
 function Lead({ children }: { children: ReactNode }) {
-  return <p className="mt-4 max-w-reading text-[15px] leading-relaxed text-sumi-600">{children}</p>;
+  return <p className="mt-4 max-w-reading text-[15px] leading-relaxed text-ink-600">{children}</p>;
 }
 
 function StepStart({ busy, onBegin }: { busy: boolean; onBegin: () => void }) {
@@ -170,12 +172,12 @@ function StepStart({ busy, onBegin }: { busy: boolean; onBegin: () => void }) {
       <div className="mt-10 grid grid-cols-10 gap-1.5" aria-hidden>
         {Array.from({ length: 10 }, (_, i) => (
           <div key={i} className="space-y-1.5">
-            <span className="block h-6 border border-sumi-200 bg-washi-50" />
-            <span className="block h-6 border border-sumi-200 bg-washi-50" />
+            <span className="block h-6 border border-ink-200 bg-paper-50" />
+            <span className="block h-6 border border-ink-200 bg-paper-50" />
           </div>
         ))}
       </div>
-      <p className="mt-2 font-mono text-[11px] text-sumi-400">10 memos × 2 AI-scored criteria (C1, C2) = 20 decisions</p>
+      <p className="mt-2 font-mono text-[11px] text-ink-400">10 memos × 2 AI-scored criteria (C1, C2) = 20 decisions</p>
       <button type="button" className="btn-primary mt-10" onClick={onBegin} disabled={busy}>
         Begin Walkthrough <ArrowRight className="h-3.5 w-3.5" aria-hidden />
       </button>
@@ -187,26 +189,26 @@ function PolicyCard({ p, title, selected, onPick }: { p: PolicyRow; title: strin
   const bs = p.budget_status;
   return (
     <button type="button" role="radio" aria-checked={selected} onClick={onPick}
-      className={`w-full border bg-washi-50 p-5 text-left transition-colors ${selected ? "border-ai-600 ring-1 ring-ai-600" : "border-sumi-200 hover:border-sumi-300"}`}>
+      className={`w-full border bg-paper-50 p-5 text-left transition-colors ${selected ? "border-indigo-600 ring-1 ring-indigo-600" : "border-ink-200 hover:border-ink-300"}`}>
       <p className="eyebrow">Policy {p.policy}</p>
-      <p className="mt-1 font-serif text-lg font-medium text-sumi-950">{title}</p>
+      <p className="mt-1 font-serif text-lg font-medium text-ink-950">{title}</p>
       <dl className="mt-5 space-y-3 text-[13px]">
         <div>
-          <dt className="text-sumi-400">Deep review</dt>
-          <dd className="tabular text-sumi-800">
-            <span className="font-serif text-xl text-sumi-950">{p.cases_routed_deep_review}</span> of {p.denominator} decisions{" "}
-            <span className={bs.over_budget ? "text-kincha-700" : "text-sumi-400"}>
+          <dt className="text-ink-400">Deep review</dt>
+          <dd className="tabular text-ink-800">
+            <span className="font-serif text-xl text-ink-950">{p.cases_routed_deep_review}</span> of {p.denominator} decisions{" "}
+            <span className={bs.over_budget ? "text-ochre-700" : "text-ink-400"}>
               ({bs.load_pct.toFixed(0)}% — {bs.over_budget ? "above" : "within"} {bs.budget_pct.toFixed(0)}% budget)
             </span>
           </dd>
         </div>
         <div>
-          <dt className="text-sumi-400">Consequential errors caught</dt>
-          <dd className="tabular"><span className="font-serif text-xl text-sumi-950">{p.consequential_disagreements_caught}</span> of {p.consequential_disagreements_total}</dd>
+          <dt className="text-ink-400">Consequential errors caught</dt>
+          <dd className="tabular"><span className="font-serif text-xl text-ink-950">{p.consequential_disagreements_caught}</span> of {p.consequential_disagreements_total}</dd>
         </div>
         <div>
-          <dt className="text-sumi-400">False clears missed</dt>
-          <dd className="tabular"><span className="font-serif text-xl text-shu-600">{p.false_clears.length}</span></dd>
+          <dt className="text-ink-400">False clears missed</dt>
+          <dd className="tabular"><span className="font-serif text-xl text-vermilion-600">{p.false_clears.length}</span></dd>
         </div>
       </dl>
     </button>
@@ -224,7 +226,8 @@ function StepChoose({ a, b, policy, onPick }: { a: PolicyRow; b: PolicyRow; poli
         <PolicyCard p={a} title="Deterministic Guards Only" selected={policy === "A"} onPick={() => onPick("A")} />
         <PolicyCard p={b} title="Guards + Blind Critic + Evidence Check" selected={policy === "B"} onPick={() => onPick("B")} />
       </div>
-      <blockquote className="mt-8 border-l border-sumi-300 pl-4 font-serif text-[16px] italic leading-relaxed text-sumi-800">
+      <div className="mt-8"><PolicyDiffStrip base={a} sel={b} /></div>
+      <blockquote className="mt-8 border-l border-ink-300 pl-4 font-serif text-[16px] italic leading-relaxed text-ink-800">
         Policy B’s combined rule set—blind Critic disagreement plus the entailment check—catches {extraCatches} more consequential error{extraCatches === 1 ? "" : "s"} on this replay, and asks faculty to
         review {extraReviews} more decisions deeply ({b.budget_status.load_pct.toFixed(0)}%, above a {b.budget_status.budget_pct.toFixed(0)}%
         budget). Would you spend that review time in Cycle 1?
@@ -243,25 +246,25 @@ function DecisionForm({ busy, options, onSubmit }: {
   const opt = sel === null ? null : options[sel] ?? null;
   const valid = !!opt && (opt.type === "CONFIRMED" || rationale.trim().length >= 10);
   return (
-    <form className="mt-8 border-t border-sumi-200 pt-6"
+    <form className="mt-8 border-t border-ink-200 pt-6"
       onSubmit={(e) => { e.preventDefault(); if (opt && valid) onSubmit(opt.type, opt.reason, rationale); }}>
       <p className="eyebrow">Your decision</p>
-      <div role="radiogroup" aria-label="Decision" className="mt-3 inline-flex flex-wrap border border-sumi-300">
+      <div role="radiogroup" aria-label="Decision" className="mt-3 inline-flex flex-wrap border border-ink-300">
         {options.map((o, i) => (
           <button key={o.label} type="button" role="radio" aria-checked={sel === i}
             onClick={() => { setSel(i); setRationale(o.rationale); }}
-            className={`px-4 py-2 text-[13px] transition-colors ${i > 0 ? "border-l border-sumi-300" : ""} ${sel === i ? "bg-sumi-950 text-washi-50" : "bg-washi-50 text-sumi-800 hover:bg-washi-200"}`}>
+            className={`px-4 py-2 text-[13px] transition-colors ${i > 0 ? "border-l border-ink-300" : ""} ${sel === i ? "bg-ink-950 text-paper-50" : "bg-paper-50 text-ink-800 hover:bg-paper-200"}`}>
             {o.label}
           </button>
         ))}
       </div>
       {opt ? (
         <div className="mt-4 space-y-3">
-          <p className="text-[13px] text-sumi-600">Reason code <code className="ml-1 border border-sumi-200 bg-washi-200 px-1.5 py-px font-mono text-[12px] text-sumi-800">{opt.reason}</code></p>
+          <p className="text-[13px] text-ink-600">Reason code <code className="ml-1 border border-ink-200 bg-paper-200 px-1.5 py-px font-mono text-[12px] text-ink-800">{opt.reason}</code></p>
           <label className="block text-[13px]">
-            <span className="text-sumi-600">Rationale {opt.type === "OVERRIDDEN" ? "(required, edit freely)" : "(optional)"}</span>
+            <span className="text-ink-600">Rationale {opt.type === "OVERRIDDEN" ? "(required, edit freely)" : "(optional)"}</span>
             <textarea rows={2} value={rationale} onChange={(e) => setRationale(e.target.value)} maxLength={2000}
-              className="mt-1 block w-full border border-sumi-200 bg-washi-50 px-3 py-2 text-[14px] text-sumi-800" />
+              className="mt-1 block w-full border border-ink-200 bg-paper-50 px-3 py-2 text-[14px] text-ink-800" />
           </label>
           <button type="submit" className="btn-primary" disabled={!valid || busy}>{busy ? "Recording…" : "Record decision"}</button>
         </div>
@@ -272,7 +275,7 @@ function DecisionForm({ busy, options, onSubmit }: {
 
 function RecordedChip({ r }: { r: Recorded }) {
   return (
-    <p role="status" className="rise mt-6 inline-flex flex-wrap items-center gap-x-2 border border-matcha-700/40 bg-matcha-50 px-3 py-1.5 font-mono text-[12px] text-matcha-700">
+    <p role="status" className="rise mt-6 inline-flex flex-wrap items-center gap-x-2 border border-moss-700/40 bg-moss-50 px-3 py-1.5 font-mono text-[12px] text-moss-700">
       ✓ {r.type === "OVERRIDDEN" ? `Corrected to ${LEVEL_SHORT[r.level]}` : `Confirmed ${LEVEL_SHORT[r.level]}`}
       <span>· Recorded in hash-chained ledger{r.position ? ` · Event #${r.position}` : ""}</span>
     </p>
@@ -281,9 +284,9 @@ function RecordedChip({ r }: { r: Recorded }) {
 
 function Excerpt({ id, children }: { id: string; children: ReactNode }) {
   return (
-    <div className="grid grid-cols-[3.25rem_1fr] items-baseline border-l-2 border-ai-600 bg-ai-50 px-2 py-2">
-      <span className="tabular select-none font-mono text-[12px] text-ai-600">[{id}]</span>
-      <span className="font-serif text-[17px] leading-[1.7] text-sumi-950">{children}</span>
+    <div className="grid grid-cols-[3.25rem_1fr] items-baseline border-l-2 border-indigo-600 bg-indigo-50 px-2 py-2">
+      <span className="tabular select-none font-mono text-[12px] text-indigo-600">[{id}]</span>
+      <span className="font-serif text-[17px] leading-[1.7] text-ink-950">{children}</span>
     </div>
   );
 }
@@ -304,25 +307,31 @@ function StepCorrect({ story, policy, busy, done, reference, onDecide }: {
       <Title>{intro}</Title>
       <Lead>
         Both AIs agreed on {d.artifact.anon_code} ({d.criterion.criterion_id} · {d.criterion.title}), so no policy flagged it.
-        The AI proposed <b className="font-medium text-sumi-950">{LEVEL_SHORT[d.scorer.computed_level]}</b>. The sentence it relies on:
+        The AI proposed <b className="font-medium text-ink-950">{LEVEL_SHORT[d.scorer.computed_level]}</b>. The sentence it relies on:
       </Lead>
+      {story.requirement ? (
+        <p className="mt-6 rounded-[2px] border border-ink-200 bg-paper-200 px-4 py-2.5 text-[12px] leading-relaxed text-ink-800">
+          <span className="font-mono text-[11px] uppercase tracking-wider text-ink-400">Locked assignment prompt (v1{story.promptSha ? ` · ${story.promptSha.slice(0, 8)}` : ""}) · </span>
+          “{story.requirement}”
+        </p>
+      ) : null}
       <div className="mt-6"><Excerpt id="S12">{sentence(d, "S12")}</Excerpt></div>
       <div className="mt-6 overflow-x-auto"><table className="w-full min-w-[540px] text-[13px]">
-        <thead><tr className="border-b border-sumi-200"><th className="th pl-0">Sub-criterion</th><th className="th">AI verdict</th><th className="th">Evidence check</th></tr></thead>
-        <tbody className="divide-y divide-sumi-200">
+        <thead><tr className="border-b border-ink-200"><th className="th pl-0">Sub-criterion</th><th className="th">AI verdict</th><th className="th">Evidence check</th></tr></thead>
+        <tbody className="divide-y divide-ink-200">
           {d.scorer.sub_judgments.filter((s) => ["C2.2", "C2.3"].includes(s.sub_criterion_id)).map((s) => (
             <tr key={s.sub_criterion_id}>
               <td className="py-3 pr-4 align-top">
-                <span className="font-mono text-[12px] text-sumi-950">{s.sub_criterion_id}</span> <span className="text-sumi-600">{label[s.sub_criterion_id]}</span>
-                {boundary[s.sub_criterion_id] ? <p className="mt-1 max-w-reading text-[12px] leading-relaxed text-sumi-400">Rubric boundary: {boundary[s.sub_criterion_id]}</p> : null}
+                <span className="font-mono text-[12px] text-ink-950">{s.sub_criterion_id}</span> <span className="text-ink-600">{label[s.sub_criterion_id]}</span>
+                {boundary[s.sub_criterion_id] ? <p className="mt-1 max-w-reading text-[12px] leading-relaxed text-ink-400">Rubric boundary: {boundary[s.sub_criterion_id]}</p> : null}
               </td>
               <td className="px-4 py-3 align-top font-mono text-[12px]">{s.verdict} {s.cited_sentence_ids.map((c) => `[${c}]`).join(" ")}</td>
-              <td className={`px-4 py-3 align-top font-mono text-[12px] ${ent[s.sub_criterion_id] === "YES" ? "text-matcha-700" : "text-kincha-700"}`}>{ent[s.sub_criterion_id] ?? "—"}</td>
+              <td className={`px-4 py-3 align-top font-mono text-[12px] ${ent[s.sub_criterion_id] === "YES" ? "text-moss-700" : "text-ochre-700"}`}>{ent[s.sub_criterion_id] ?? "—"}</td>
             </tr>
           ))}
         </tbody>
       </table></div>
-      <p className="mt-3 max-w-reading text-[13px] leading-relaxed text-sumi-600">
+      <p className="mt-3 max-w-reading text-[13px] leading-relaxed text-ink-600">
         The figure is real text in the memo, but nothing says where 70% comes from (C2.2), and no sentence ties it to the
         recommendation (C2.3). The evidence check returned only PARTIAL, and no policy routes on PARTIAL.
       </p>
@@ -334,9 +343,10 @@ function StepCorrect({ story, policy, busy, done, reference, onDecide }: {
         ]} />
       ) : (
         <>
+          <div className="mt-6"><LevelDiffPill from={d.scorer.computed_level} to={done.level} outcome={done.type === "OVERRIDDEN" ? "override" : "confirm"} /></div>
           <RecordedChip r={done} />
           {reference ? (
-            <p className="mt-4 text-[13px] text-sumi-600">Frozen human reference (opened after your decision, logged): <b className="font-medium text-sumi-950">{LEVEL_SHORT[reference.adjudicated_level]}</b>.</p>
+            <p className="mt-4 text-[13px] text-ink-600">Frozen human reference (opened after your decision, logged): <b className="font-medium text-ink-950">{LEVEL_SHORT[reference.adjudicated_level]}</b>.</p>
           ) : null}
         </>
       )}
@@ -355,9 +365,9 @@ function StepCalibrate({ anchor, busy, done, reveal, onDecide }: {
         Oversight erodes when raters trust an AI pass after pass. Like standard AoL norming, this queue mixes in periodic
         calibration checks—reported strictly at the committee level, never tied to an individual professor.
       </Lead>
-      <p className="mt-6 text-[13px] text-sumi-600">
+      <p className="mt-6 text-[13px] text-ink-600">
         {anchor.artifact.anon_code} · {anchor.criterion.criterion_id} {anchor.criterion.title}. The AI proposed{" "}
-        <b className="font-medium text-sumi-950">{LEVEL_SHORT[anchor.scorer.computed_level]}</b>. Two sentences from the memo:
+        <b className="font-medium text-ink-950">{LEVEL_SHORT[anchor.scorer.computed_level]}</b>. Two sentences from the memo:
       </p>
       <div className="mt-4 space-y-2">
         <Excerpt id="S8">{sentence(anchor, "S8")}</Excerpt>
@@ -384,7 +394,7 @@ function ChainDots({ events, brokenAt }: { events: LedgerEvent[]; brokenAt: numb
     <div className="flex flex-wrap items-center gap-1.5" aria-label={`${events.length} ledger events`}>
       {events.map((e) => (
         <span key={e.seq} title={`#${e.seq} ${e.action}`}
-          className={`h-2 w-2 rounded-full ${brokenAt !== null && e.seq >= brokenAt ? "bg-shu-600" : "bg-matcha-700"}`} />
+          className={`h-2 w-2 rounded-full ${brokenAt !== null && e.seq >= brokenAt ? "bg-vermilion-600" : "bg-moss-700"}`} />
       ))}
     </div>
   );
@@ -394,32 +404,28 @@ function StepProve({ events, check, tampered, busy, onVerify, onTamper }: {
   events: LedgerEvent[]; check: Verification | null; tampered: boolean; busy: boolean; onVerify: () => void; onTamper: () => void;
 }) {
   const brokenAt = check?.status === "BROKEN" ? check.broken_at_seq : null;
-  const position = brokenAt !== null ? events.findIndex((e) => e.seq === brokenAt) + 1 : null;
   return (
     <section>
       <Title>Prove nothing changed afterwards.</Title>
       <Lead>Each record is hashed together with the one before it. Edit any row in the database and every later link stops matching.</Lead>
-      <div className="mt-8 border-y border-sumi-200 py-5">
-        {events.length ? <ChainDots events={events} brokenAt={brokenAt} /> : <p className="font-mono text-[12px] text-sumi-400">Run the check to load this session’s chain.</p>}
-        {check ? <p className="mt-3 font-mono text-[11px] text-sumi-400">head {check.head_hash.slice(0, 8)} · {check.event_count} events</p> : null}
+      <div className="mt-8 border-y border-ink-200 py-5">
+        {events.length ? <ChainDots events={events} brokenAt={brokenAt} /> : <p className="font-mono text-[12px] text-ink-400">Run the check to load this session’s chain.</p>}
+        {check ? <p className="mt-3 font-mono text-[11px] text-ink-400">head {check.head_hash.slice(0, 8)} · {check.event_count} events</p> : null}
       </div>
       <div className="mt-6 flex flex-wrap items-center gap-3">
         <button type="button" className="btn-primary" onClick={onVerify} disabled={busy}>Verify Chain Integrity</button>
         {check && !tampered ? (
           <>
-            <span className="h-5 w-px bg-sumi-200" aria-hidden />
+            <span className="h-5 w-px bg-ink-200" aria-hidden />
             <button type="button" className="btn-alert" onClick={onTamper} disabled={busy}>Simulate Secret DB Edit (Sandbox)</button>
           </>
         ) : null}
       </div>
       {check ? (
         check.status === "BROKEN" ? (
-          <div role="alert" className="rise mt-6 border-l-2 border-shu-600 bg-shu-50 px-4 py-3">
-            <p className="font-mono text-[13px] font-medium text-shu-600">CHAIN BROKEN AT EVENT #{position} <span className="font-normal text-sumi-400">(ledger seq {brokenAt})</span></p>
-            <p className="mt-1 break-all font-mono text-[11px] text-sumi-600">expected {check.expected_hash ?? check.expected_prev_hash} · stored {check.stored_hash ?? check.stored_prev_hash}</p>
-          </div>
+          <div className="mt-6"><HashDiffBox v={check} events={events} /></div>
         ) : (
-          <p role="status" className="rise mt-6 font-mono text-[13px] text-matcha-700">✓ VERIFIED · {check.event_count} events intact</p>
+          <p role="status" className="rise mt-6 font-mono text-[13px] text-moss-700">✓ VERIFIED · {check.event_count} events intact</p>
         )
       ) : null}
     </section>
@@ -437,25 +443,25 @@ function StepDone({ policy, miss, anchor, reveal, check, tampered, busy, onResta
   return (
     <section>
       <Title>The AI proposed. You decided. The record proves it.</Title>
-      <dl className="mt-10 grid grid-cols-3 gap-6 border-y border-sumi-200 py-6">
-        <div><dt className="eyebrow">Policy selected</dt><dd className="mt-2 font-serif text-2xl text-sumi-950">Policy {policy}</dd></div>
+      <dl className="mt-10 grid grid-cols-3 gap-6 border-y border-ink-200 py-6">
+        <div><dt className="eyebrow">Policy selected</dt><dd className="mt-2 font-serif text-2xl text-ink-950">Policy {policy}</dd></div>
         <div>
           <dt className="eyebrow">Faculty decisions</dt>
-          <dd className="tabular mt-2 font-serif text-2xl text-sumi-950">{decisions.length}</dd>
-          <dd className="text-[12px] text-sumi-600">{corrected} corrected</dd>
+          <dd className="tabular mt-2 font-serif text-2xl text-ink-950">{decisions.length}</dd>
+          <dd className="text-[12px] text-ink-600">{corrected} corrected</dd>
         </div>
         <div>
           <dt className="eyebrow">Calibration · Chain</dt>
-          <dd className={`mt-2 font-serif text-2xl ${cal === "Caught" ? "text-matcha-700" : "text-kincha-700"}`}>{cal}</dd>
-          <dd className={`text-[12px] ${chain === "Intact" ? "text-matcha-700" : "text-shu-600"}`}>{chain}</dd>
+          <dd className={`mt-2 font-serif text-2xl ${cal === "Caught" ? "text-moss-700" : "text-ochre-700"}`}>{cal}</dd>
+          <dd className={`text-[12px] ${chain === "Intact" ? "text-moss-700" : "text-vermilion-600"}`}>{chain}</dd>
         </div>
       </dl>
       <Link href="/evidence" className="btn-primary mt-10">Inspect Full Evidence Pack <ArrowRight className="h-3.5 w-3.5" aria-hidden /></Link>
       <ul className="mt-6 space-y-2 text-[13px]">
         <li><Link className="link" href={`/lab?policy=${policy}`}>Open Policy Lab (/lab)</Link></li>
         <li><Link className="link" href={`/review?policy=${policy}`}>Inspect Review Workbench (/review)</Link></li>
-        <li><Link className="link" href="/workflow">View 7-Stage Accreditation Workflow (/workflow)</Link></li>
-        <li><button type="button" className="text-sumi-600 hover:text-sumi-950" onClick={onRestart} disabled={busy}>↺ Start over</button></li>
+        <li><Link className="link" href="/workflow">View 5-Stage Accreditation Workflow (/workflow)</Link></li>
+        <li><button type="button" className="text-ink-600 hover:text-ink-950" onClick={onRestart} disabled={busy}>↺ Start over</button></li>
       </ul>
     </section>
   );

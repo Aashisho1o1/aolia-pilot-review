@@ -76,7 +76,7 @@ SESSION_SECRET=$(openssl rand -hex 32) docker compose up --build    # http://loc
 ### Tests and evaluation
 
 ```bash
-cd backend && ../.venv/bin/python -m pytest -q          # 74 tests
+cd backend && ../.venv/bin/python -m pytest -q          # 75 tests
 cd .. && .venv/bin/python -m eval.run_eval --check       # regenerates EVAL_REPORT.md and asserts every diagnostic case
 cd frontend && npm run typecheck && npm run lint && npm run build
 ```
@@ -87,7 +87,7 @@ cd frontend && npm run typecheck && npm run lint && npm run build
 
 - **`/`**: a six-step guided walkthrough (Start → Choose policy → Inspect & correct → Calibrate → Prove → Done). You pick Policy A or B, correct ART-02 [S12], decide the calibration item blind, then break and verify the hash chain. It makes real API calls on a fresh session.
 - **Workspace** (`01 Policy Lab` `/lab`, `02 Faculty Review` `/review`, `03 Evidence Pack` `/evidence`): the detailed screens.
-- **`/workflow`**: the full Assurance of Learning cycle in seven stages, each marked built, simulated, or human only, with Before/After callouts. A toggle (off by default) shows vertical-AI patterns that could speed a stage up: Reducto (normalized bounding boxes, confidence, spreadsheet-cell citations, empty-citation fallback), Hebbia Matrix / Harvey Vault / Legora Tabular Review grids, EvenUp-style missing-document checks, and permission passthrough as Legora describes for NetDocuments. These come from public vendor material, some of it vendor claims; nothing is integrated and there is no affiliation.
+- **`/workflow`**: one provenance spine (learning goal → locked rubric + assignment prompt hashes → criterion · sentence → faculty decision → Table 5-1 and audit trail), the two loops (institutional learning across terms vs. this Cycle 1 AI pilot), and five stages: Setup, Baseline, Gap Analysis & Intervention, Remeasure, Close the Loop, each tagged with what is built. A toggle, "Show vertical-AI document patterns" (off by default), shows patterns that could speed a stage up: Reducto (normalized bounding boxes, confidence, spreadsheet-cell citations, empty-citation fallback), Hebbia Matrix / Harvey Vault / Legora Tabular Review grids, EvenUp-style missing-document checks, and permission passthrough as Legora describes for NetDocuments. These come from public vendor material, some of it vendor claims; nothing is integrated and there is no affiliation.
 
 ## Three-minute demo path
 
@@ -171,7 +171,7 @@ data/                cycle_fixture.json, artifacts.json, blind_human_ratings.csv
 data/heldout/        held-out memos, frozen references, manifest.json (SHA-256 pinned)
 data/authoring/      build_fixtures.py + build_heldout.py: single source for every fixture (deterministic; asserts IDs and levels)
 backend/app/         FastAPI app, eval core, prompts/ (template hashes pinned in each run)
-backend/tests/       74 pytest tests
+backend/tests/       75 pytest tests
 eval/                run_eval.py (frozen/live/import CLI), tamper_demo.py
 frontend/src/        app/ (walkthrough, 3 workspace screens, workflow), components/, lib/api.ts
 ```
@@ -192,7 +192,7 @@ frontend/src/        app/ (walkthrough, 3 workspace screens, workflow), componen
 - Reset Demo Session **rotates to a new visitor chain** and never deletes ledger rows, because the DELETE trigger forbids that by design.
 - The reference drawer is fetched separately and **logged**. Opening it on an anchor before deciding **voids** that anchor measurement, so the anchor can't be spotted by its missing reference and the oversight metric can't be gamed.
 - The browser holds no visitor-session header. Identity is an HTTP-only signed cookie on a same-origin proxy.
-- **Styling.** The spec asked for neutral slate/zinc. The UI instead uses a restrained Japanese palette defined as explicit tokens in `frontend/tailwind.config.ts`: `washi` (paper), `sumi` (ink and hairlines), `ai` (indigo, interactive), `shu` (vermilion, critical), `matcha` (success), `kincha` (ochre, caution). Tailwind's default colour names are not remapped and are not used. Type is Shippori Mincho / Inter / IBM Plex Mono via `next/font`; corners are 2px and there are no shadows. `sumi-400` is #6F695D rather than a lighter grey so small text meets WCAG AA (5.1:1 on washi). It is still not Aolia's cream and forest green.
+- **Styling.** The spec asked for neutral slate/zinc. The UI instead uses a restrained editorial palette defined as English semantic tokens in `frontend/tailwind.config.ts`: `paper` (surfaces), `ink` (text and hairlines), `indigo` (interactive), `vermilion` (critical), `moss` (verified), `ochre` (caution and review cost). `theme.colors` is replaced rather than extended, so Tailwind's default palette is unavailable and no default colour is redefined. Type is Shippori Mincho (serif titles) / Inter / IBM Plex Mono via `next/font`; corners are 2px and there are no shadows. The brand mark is a geometric emblem (a 22px vermilion square with an offset inner frame), with no text characters. `ink-400` is #6F695D rather than a lighter grey so small text meets WCAG AA (5.1:1 on paper). It is still not Aolia's cream and forest green.
 - **Navigation.** A minimal header on the walkthrough; in the workspace a rail (01 Policy Lab · 02 Faculty Review · 03 Evidence Pack) plus Workflow, a reviewer switcher and Reset; a page head, at most four KPIs, and previous/next links on each screen.
 - **Queue buckets.** Faculty Review groups items as AI-Flagged (the policy's routed items), Human-Only (C3, always faculty) and Ordinary. AI-Flagged reconciles exactly with the Policy Lab routed count.
 - Extra audit/replay columns on `ai_proposals` (attempt log, k=3 run details, critic metadata) and a `visitor_sessions` table.

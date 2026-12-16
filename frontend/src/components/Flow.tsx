@@ -7,8 +7,8 @@ export function PageHead({ eyebrow, title, sub, action }: { eyebrow: string; tit
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div>
         <p className="eyebrow">{eyebrow}</p>
-        <h1 className="mt-2 font-serif text-2xl font-medium tracking-tight text-sumi-950 sm:text-[28px]">{title}</h1>
-        <p className="mt-2 max-w-2xl text-[14px] text-sumi-600">{sub}</p>
+        <h1 className="mt-2 font-serif text-2xl font-medium tracking-tight text-ink-950 sm:text-[28px]">{title}</h1>
+        <p className="mt-2 max-w-2xl text-[14px] text-ink-600">{sub}</p>
       </div>
       {action}
     </div>
@@ -23,22 +23,22 @@ export interface Kpi {
   tone?: "gain" | "cost" | "risk" | "neutral";
 }
 
-const KPI_TONE = { gain: "text-matcha-700", cost: "text-kincha-700", risk: "text-shu-600", neutral: "text-sumi-400" } as const;
+const KPI_TONE = { gain: "text-moss-700", cost: "text-ochre-700", risk: "text-vermilion-600", neutral: "text-ink-400" } as const;
 
 /** One horizontal band of at most four KPIs. */
 export function DeltaStrip({ items, caption }: { items: Kpi[]; caption?: string }) {
   return (
-    <section aria-label="Key figures" className="border-y border-sumi-200 py-5">
+    <section aria-label="Key figures" className="border-y border-ink-200 py-5">
       <div className="grid grid-cols-2 gap-6 lg:grid-cols-4">
         {items.slice(0, 4).map((k) => (
           <div key={k.label}>
             <div className="eyebrow">{k.label}</div>
-            <div className="tabular mt-1.5 font-serif text-2xl font-medium text-sumi-950">{k.value}</div>
+            <div className="tabular mt-1.5 font-serif text-2xl font-medium text-ink-950">{k.value}</div>
             {k.note ? <div className={`mt-1 text-[12px] ${KPI_TONE[k.tone ?? "neutral"]}`}>{k.note}</div> : null}
           </div>
         ))}
       </div>
-      {caption ? <p className="mt-4 text-[12px] text-sumi-400">{caption}</p> : null}
+      {caption ? <p className="mt-4 text-[12px] text-ink-400">{caption}</p> : null}
     </section>
   );
 }
@@ -46,9 +46,9 @@ export function DeltaStrip({ items, caption }: { items: Kpi[]; caption?: string 
 /** Understated bottom navigation row. */
 export function NextNav({ prev, next }: { prev?: { href: string; label: string }; next?: { href: string; label: string } }) {
   return (
-    <nav aria-label="Page navigation" className="mt-12 flex items-center justify-between border-t border-sumi-200 pt-6 text-[13px]">
-      {prev ? <Link href={prev.href} className="text-sumi-600 hover:text-sumi-950">← {prev.label}</Link> : <span />}
-      {next ? <Link href={next.href} className="font-medium text-ai-600 hover:text-ai-700">Next: {next.label} →</Link> : <span />}
+    <nav aria-label="Page navigation" className="mt-12 flex items-center justify-between border-t border-ink-200 pt-6 text-[13px]">
+      {prev ? <Link href={prev.href} className="text-ink-600 hover:text-ink-950">← {prev.label}</Link> : <span />}
+      {next ? <Link href={next.href} className="font-medium text-indigo-600 hover:text-indigo-700">Next: {next.label} →</Link> : <span />}
     </nav>
   );
 }
